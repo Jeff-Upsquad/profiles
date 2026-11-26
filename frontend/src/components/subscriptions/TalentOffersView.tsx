@@ -238,6 +238,10 @@ export function WhatsAppUpdatesToggle() {
     );
   };
 
+  return <WhatsAppUpdatesControl enabled={enabled} busy={update.isPending} onToggle={handleToggle} />;
+}
+
+export function WhatsAppUpdatesControl({ enabled, busy = false, onToggle }: { enabled: boolean; busy?: boolean; onToggle: () => void }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E7E7EA] bg-white px-4 py-2.5">
       <div className="min-w-0">
@@ -252,8 +256,8 @@ export function WhatsAppUpdatesToggle() {
         type="button"
         role="switch"
         aria-checked={enabled}
-        onClick={handleToggle}
-        disabled={update.isPending}
+        onClick={onToggle}
+        disabled={busy}
         className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
           enabled ? 'bg-emerald-500' : 'bg-[#D4D4D4]'
         }`}

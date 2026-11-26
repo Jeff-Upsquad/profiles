@@ -7,7 +7,8 @@ import { useMyOnboardingProgress, type OnboardingProgress } from '@/hooks/useOnb
 import { useModuleAccess } from '@/hooks/useTraining';
 import { useMyProfiles } from '@/hooks/useProfiles';
 import TalentHomeTabs, { type TalentHomeTab } from '@/components/layout/TalentHomeTabs';
-import TalentOffersView, { WhatsAppUpdatesToggle } from '@/components/subscriptions/TalentOffersView';
+import TalentOpportunities from '@/components/subscriptions/TalentOpportunities';
+import { WhatsAppUpdatesToggle } from '@/components/subscriptions/TalentOffersView';
 import TalentJobsView from '@/components/jobs/talent/TalentJobsView';
 import ModuleUnlockGate from '@/components/training/ModuleUnlockGate';
 import PartnerLockedView from '@/components/partner/PartnerLockedView';
@@ -170,12 +171,14 @@ function OnboardingStageStrip({ progress }: { progress: OnboardingProgress }) {
 }
 
 const TAB_MODULE: Record<TalentHomeTab, string> = {
+  opportunities: 'subscriptions',
   subscriptions: 'subscriptions',
   assignments: 'assignments',
   jobs: 'jobs',
 };
 
 const TAB_LABEL: Record<TalentHomeTab, string> = {
+  opportunities: 'Opportunities',
   subscriptions: 'Subscriptions',
   assignments: 'Assignments',
   jobs: 'Job Openings',
@@ -207,7 +210,7 @@ function useHomeLayout(): 'overview' | 'feeds' | null {
 }
 
 function isHomeTab(v: string | null): v is TalentHomeTab {
-  return v === 'subscriptions' || v === 'assignments' || v === 'jobs';
+  return v === 'opportunities' || v === 'subscriptions' || v === 'assignments' || v === 'jobs';
 }
 
 export default function TalentDashboard() {
@@ -229,15 +232,15 @@ export default function TalentDashboard() {
   const wantsJobs = isCreator || user?.wants_jobs !== false;
   const homeTabs: TalentHomeTab[] | undefined = wantsJobs
     ? undefined
-    : ['subscriptions', 'assignments'];
+    : ['opportunities'];
   const [tab, setTab] = useState<TalentHomeTab>(
-    partnerAvailable || !wantsJobs ? 'subscriptions' : 'jobs',
+    partnerAvailable || !wantsJobs ? 'opportunities' : 'jobs',
   );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const q = new URLSearchParams(window.location.search).get('tab');
-    if (isHomeTab(q) && (q !== 'jobs' || wantsJobs)) setTab(q);
+    if (isHomeTab(q) && (q !== 'jobs' || wantsJobs)) setTab(q === 'subscriptions' || q === 'assignments' ? 'opportunities' : q);
   }, [wantsJobs]);
 
   const handleTab = (next: TalentHomeTab) => {
@@ -332,8 +335,6 @@ export default function TalentDashboard() {
     <div className="space-y-6">
       {creatorCta}
 
-      {partnerAvailable && <WhatsAppUpdatesToggle />}
-
       {onboardingStrip}
 
       <div className="-mx-4 bg-transparent px-4 py-2 md:mx-0 md:px-0 md:py-0">
@@ -357,11 +358,7 @@ export default function TalentDashboard() {
       ) : !partnerAvailable ? (
         <PartnerLockedView variant={tab === 'assignments' ? 'assignment' : 'subscription'} embedded />
       ) : (
-        <TalentOffersView
-          variant={tab === 'assignments' ? 'assignment' : 'subscription'}
-          embedded
-          showWhatsAppUpdates={false}
-        />
+        <TalentOpportunities />
       )}
     </div>
   );

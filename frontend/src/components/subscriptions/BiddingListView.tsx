@@ -228,7 +228,7 @@ function OfferList({
   emphasize = false,
 }: {
   offers: TalentCardOffer[];
-  cardType: 'subscription' | 'assignment';
+  cardType: 'subscription' | 'assignment' | 'all';
   openId: string | null;
   setOpenId: (id: string | null) => void;
   emphasize?: boolean;
@@ -240,7 +240,7 @@ function OfferList({
           <BiddingRow
             key={o.id}
             offer={o}
-            cardType={cardType}
+            cardType={cardType === 'all' ? (o.card_type === 'assignment' ? 'assignment' : 'subscription') : cardType}
             isOpen={openId === o.id}
             onToggle={() => setOpenId(openId === o.id ? null : o.id)}
             emphasize={emphasize}
@@ -274,9 +274,9 @@ function Section({
 }
 
 export default function BiddingListView({
-  cardType,
+  cardType = 'all',
 }: {
-  cardType: 'subscription' | 'assignment';
+  cardType?: 'subscription' | 'assignment' | 'all';
 }) {
   const { data: offers, isLoading, error } = useTalentCardOffers();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -284,11 +284,11 @@ export default function BiddingListView({
   const { businessOffers, yourBids, closed } = useMemo(() => {
     const all = (offers ?? []).filter((o) => {
       const t = o.card_type === 'assignment' ? 'assignment' : 'subscription';
-      return t === cardType;
+      return cardType === 'all' || t === cardType;
     });
     const businessOffers = all.filter((o) => o.status === 'pending_talent');
     const yourBids = all.filter((o) => o.status === 'pending_business');
-    const closed = all.filter(
+    const closed = cardType === 'all' ? [] : all.filter(
       (o) => o.status !== 'pending_talent' && o.status !== 'pending_business',
     );
     return { businessOffers, yourBids, closed };

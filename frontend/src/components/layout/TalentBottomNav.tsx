@@ -25,6 +25,7 @@ interface NavItem {
 
 const HOME_PREFIXES = [
   '/talent/dashboard',
+  '/talent/opportunities',
   '/talent/subscriptions',
   '/talent/assignments',
   '/talent/bidding',

@@ -4,11 +4,10 @@ import { useUnreadSubscriptionCount, useUnreadAssignmentCount } from '@/hooks/us
 import { useUnreadJobsCount } from '@/hooks/useJobs';
 import { usePartnerAccess } from '@/hooks/usePartnerProgram';
 
-export type TalentHomeTab = 'subscriptions' | 'assignments' | 'jobs';
+export type TalentHomeTab = 'opportunities' | 'subscriptions' | 'assignments' | 'jobs';
 
 const TABS: { key: TalentHomeTab; label: string }[] = [
-  { key: 'subscriptions', label: 'Subscriptions' },
-  { key: 'assignments', label: 'Assignments' },
+  { key: 'opportunities', label: 'Opportunities' },
   { key: 'jobs', label: 'Jobs' },
 ];
 
@@ -25,11 +24,12 @@ export default function TalentHomeTabs({
   // preview, and the unread endpoints behind these badges are partner-gated —
   // so skip the calls (there is nothing pending for them to count anyway).
   const { approved } = usePartnerAccess();
-  const { data: unreadSubs = 0 } = useUnreadSubscriptionCount({ enabled: approved && tabs.includes('subscriptions') });
-  const { data: unreadAssignments = 0 } = useUnreadAssignmentCount({ enabled: approved && tabs.includes('assignments') });
+  const { data: unreadSubs = 0 } = useUnreadSubscriptionCount({ enabled: approved && (tabs.includes('subscriptions') || tabs.includes('opportunities')) });
+  const { data: unreadAssignments = 0 } = useUnreadAssignmentCount({ enabled: approved && (tabs.includes('assignments') || tabs.includes('opportunities')) });
   const { data: unreadJobs = 0 } = useUnreadJobsCount({ enabled: tabs.includes('jobs') });
 
   const badgeFor = (key: TalentHomeTab) => {
+    if (key === 'opportunities') return unreadSubs + unreadAssignments;
     if (key === 'subscriptions') return unreadSubs;
     if (key === 'assignments') return unreadAssignments;
     return unreadJobs;

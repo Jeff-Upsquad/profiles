@@ -1,6 +1,6 @@
 'use client';
 
-import TalentOffersView from '@/components/subscriptions/TalentOffersView';
+import TalentOpportunities from '@/components/subscriptions/TalentOpportunities';
 import PartnerLockedView from '@/components/partner/PartnerLockedView';
 import { usePartnerAccess } from '@/hooks/usePartnerProgram';
 
@@ -11,5 +11,5 @@ import { usePartnerAccess } from '@/hooks/usePartnerProgram';
 export default function SubscriptionsPage() {
   const { locked } = usePartnerAccess();
   if (locked) return <PartnerLockedView variant="subscription" />;
-  return <TalentOffersView variant="subscription" />;
+  return <TalentOpportunities initialTab="subscriptions" />;
 }

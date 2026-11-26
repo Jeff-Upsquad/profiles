@@ -58,12 +58,13 @@ export default function TalentOpportunityDetail({
   const plan = text(content.plan_name);
   const serviceType = role || (type === 'assignment' ? 'Assignment' : 'Subscription');
   const creator = isCreatorAssignment({ ...content, card_type: type });
-  const tint = creator ? 'bg-[#f8f6ff]' : tintFor(brand);
-  const pending = item.status === 'pending' && !item.cancelled_at;
+  const tint = tintFor(brand);
+  const expired = !!item.card.expires_at && new Date(item.card.expires_at).getTime() <= Date.now();
+  const pending = !expired && item.card.status === 'active' && !item.passed_over_at && item.status === 'pending' && !item.cancelled_at;
   const inactive = user?.is_active === false;
 
   return (
-    <div className={pending ? 'space-y-4 pb-48' : 'space-y-4'}>
+    <div className={pending ? 'space-y-4 pb-48 md:pb-6' : 'space-y-4'}>
       <button type="button" onClick={() => router.back()} className="inline-flex items-center gap-1 text-sm font-medium text-[#737373] hover:text-[#0a0a0a]">
         <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -71,6 +72,7 @@ export default function TalentOpportunityDetail({
         Back to opportunities
       </button>
 
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_280px]">
       <article className="overflow-hidden rounded-2xl border border-[#E7E7EA] bg-white shadow-[0_4px_18px_-8px_rgba(0,0,0,0.12)]">
         <header className={`${tint} relative overflow-hidden px-5 py-5`}>
           <div className="absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/45 blur-3xl" />
@@ -87,7 +89,8 @@ export default function TalentOpportunityDetail({
                   {item.status === 'accepted' && <Badge variant="green">Accepted</Badge>}
                   {item.status === 'rejected' && <Badge variant="red">Declined</Badge>}
                   {item.cancelled_at && <Badge variant="gray">Cancelled</Badge>}
-                  {pending && <Badge variant="yellow">Pending</Badge>}
+                  {expired && <Badge variant="gray">Expired</Badge>}
+                  {pending && <Badge variant="yellow">Awaiting your response</Badge>}
                 </div>
               </div>
               <h1 className="mt-1 truncate font-[family-name:var(--font-jakarta)] text-xl font-semibold tracking-[-0.02em] text-[#0a0a0a]">{brand}</h1>
@@ -110,7 +113,8 @@ export default function TalentOpportunityDetail({
       </article>
 
       {pending && (
-        <div className={`fixed left-4 right-4 z-40 mx-auto max-w-5xl rounded-2xl border border-[#E7E7EA] bg-white/95 px-4 py-3 shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.22)] backdrop-blur-sm ${inApp ? 'bottom-3' : 'bottom-[76px] md:bottom-4'}`}>
+        <div className={`fixed left-4 right-4 z-40 mx-auto max-w-5xl rounded-2xl md:sticky md:top-6 md:!bottom-auto md:left-auto md:right-auto md:w-full md:z-auto border border-[#E7E7EA] bg-white/95 px-4 py-3 shadow-[0_-8px_30px_-12px_rgba(0,0,0,0.22)] backdrop-blur-sm ${inApp ? 'bottom-3' : 'bottom-[76px] md:bottom-4'}`}>
+          <div className="mb-4 hidden border-b border-[#E7E7EA] pb-4 md:block"><p className="text-xs font-medium text-[#737373]">Your offer</p><h2 className="mt-2 text-lg font-semibold text-[#0a0a0a]">{brand}</h2><p className="mt-1 text-xs text-[#737373]">Review the brief and confirm your response.</p></div>
           {inactive ? (
             <p className="text-center text-sm font-medium text-[#737373]">Your profile is inactive. Contact support to respond.</p>
           ) : (
@@ -124,6 +128,7 @@ export default function TalentOpportunityDetail({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

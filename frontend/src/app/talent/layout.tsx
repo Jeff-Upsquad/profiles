@@ -48,9 +48,10 @@ const ALWAYS_ACCESSIBLE = [
 // anonymised preview of the live pool plus the Partner Program application
 // form (PartnerLockedView) — so the lock is a lock on acting, not on looking.
 // The action-bearing partner routes (bidding, my-clients, squadhub) stay shut.
-const PARTNER_PREVIEWABLE = ['/talent/subscriptions', '/talent/assignments'];
+const PARTNER_PREVIEWABLE = ['/talent/opportunities', '/talent/subscriptions', '/talent/assignments'];
 
 const ROUTE_TO_MODULE: Record<string, string> = {
+  '/talent/opportunities': 'subscriptions',
   '/talent/basic-profile': 'basic-profile',
   '/talent/profiles': 'profiles',
   '/talent/subscriptions': 'subscriptions',
@@ -220,25 +221,15 @@ export default function TalentLayout({
     },
     // Group: Work — subscriptions, assignments, job openings
     {
-      label: 'Subscriptions',
-      to: '/talent/subscriptions',
+      label: 'Opportunities',
+      to: '/talent/opportunities',
       groupStart: true,
       icon: (
         <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-3.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-1.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 007.586 13H4" />
         </svg>
       ),
-      badge: unread > 0 ? <Badge variant="indigo">{unread}</Badge> : undefined,
-    },
-    {
-      label: 'Assignments',
-      to: '/talent/assignments',
-      icon: (
-        <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-        </svg>
-      ),
-      badge: unreadAssignments > 0 ? <Badge variant="indigo">{unreadAssignments}</Badge> : undefined,
+      badge: unread + unreadAssignments > 0 ? <Badge variant="indigo">{unread + unreadAssignments}</Badge> : undefined,
     },
     // Bidding lives as a tab inside Subscriptions / Assignments (not a sidebar module).
     {
