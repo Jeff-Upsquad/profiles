@@ -31,3 +31,10 @@ test('candidate availability checks still accept email or phone without an OTP',
   assert.equal(checkCandidateStatusSchema.safeParse({ email: 'talent@example.test' }).success, true);
   assert.equal(checkCandidateStatusSchema.safeParse({ phone: '+919876543210' }).success, true);
 });
+
+test('guided signup preserves the chosen primary category ahead of the other roles', () => {
+  const result = signupTalentSchema.parse({ ...account, signup_intent: 'both', signup_categories: ['accountant', 'designer', 'video-editor'] });
+  assert.equal(result.signup_categories?.[0], 'accountant');
+  assert.equal(result.signup_intent, 'both');
+  assert.equal(signupTalentSchema.safeParse({ ...account, signup_intent: 'unknown' }).success, false);
+});

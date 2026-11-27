@@ -47,7 +47,7 @@ export default function SignupCredentials({
             error={confirmPasswordError}
             aria-invalid={!!confirmPasswordError}
           />
-          <p className="text-xs text-canvas-500">At least 8 characters. You may select both Job and UpSquad Partner Program.</p>
+          <p className="text-xs text-canvas-500">Use at least 8 characters for your password.</p>
         </div>
       </div>
     </div>

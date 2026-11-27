@@ -14,6 +14,8 @@ import AlreadySubmittedSheet from '@/components/forms/AlreadySubmittedSheet';
 import SubmissionResultScreen from '@/components/forms/SubmissionResultScreen';
 import TalentSignupOtp, { signupOtpValue, type TalentSignupOtpState } from '@/components/forms/TalentSignupOtp';
 import SignupCredentials from '@/components/forms/SignupCredentials';
+import { useAuth } from '@/context/AuthContext';
+import { SIGNUP_CATEGORIES, signupWorkTypes, type TalentSignupSelection } from '../../../../shared/src/signupCategories';
 import { useDuplicateContactCheck } from '@/hooks/useDuplicateContactCheck';
 
 interface FormValues {
@@ -89,10 +91,14 @@ function Section({ index, title, description, delay = 0, children }: SectionProp
   );
 }
 
-export default function CreativeLeadForm({ category }: { category?: { formType: string; label: string } } = {}) {
+export default function CreativeLeadForm({ category, selection }: { category?: { formType: string; label: string }; selection?: TalentSignupSelection } = {}) {
   const formType = category?.formType ?? 'creative';
   const searchParams = useSearchParams();
-  const [form, setForm] = useState(initial);
+  const { login } = useAuth();
+  const [form, setForm] = useState(() => ({ ...initial,
+    ...(selection ? { work_type_seeking: signupWorkTypes(selection.intent) } : {}),
+    ...(selection?.categories[0] === 'designer' ? { role: ['Designer'] } : selection?.categories[0] === 'video-editor' ? { role: ['Editor'] } : {}),
+  }));
   const [otp, setOtp] = useState<TalentSignupOtpState | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -224,7 +230,7 @@ export default function CreativeLeadForm({ category }: { category?: { formType: 
     }
     setSubmitting(true);
     try {
-      const { data } = await axios.post('/api/auth/signup/talent/application', { password, otp: verification, application: {
+      const { data } = await axios.post('/api/auth/signup/talent/application', { password, otp: verification, ...(selection ? { signup_categories: selection.categories, signup_intent: selection.intent } : {}), application: {
         form_type: formType,
         name: form.name.trim(),
         phone: form.phone.replace(/\s/g, ''),
@@ -242,6 +248,17 @@ export default function CreativeLeadForm({ category }: { category?: { formType: 
         utm_medium: searchParams.get('utm_medium') || undefined,
         utm_campaign: searchParams.get('utm_campaign') || undefined,
       }});
+      if (selection) {
+        try {
+          try { sessionStorage.removeItem('squadhire:talent-signup-selection'); } catch { /* Storage is optional. */ }
+          await login(form.email.trim(), password, '/talent/dashboard', 'talent');
+        } catch {
+          setApprovalResult({ approved: data.auto_approved, redirect_url: '/login/talent?next=%2Ftalent%2Fdashboard', message: 'Your account is ready. Sign in to continue.' });
+          setSubmitted(true);
+          setSubmitting(false);
+        }
+        return;
+      }
       setSubmitting(false);
       setChecking(true);
       await new Promise((r) => setTimeout(r, 10000));
@@ -333,7 +350,7 @@ export default function CreativeLeadForm({ category }: { category?: { formType: 
             <div>
               <span className="badge-prism">Talent · {category?.label ?? 'Creative Track'}</span>
               <h1 className="font-display-saas mt-2 text-xl font-bold leading-[1.15] text-canvas-900 sm:text-3xl sm:leading-[1.1] lg:text-[36px]">
-                {category ? `For ${category.label} talent` : 'For designers and editors'}{' '}
+                {selection ? `For ${SIGNUP_CATEGORIES.find((c) => c.value === selection.categories[0])?.label} talent` : category ? `For ${category.label} talent` : 'For designers and editors'}{' '}
                 <span className="text-prism text-prism-animated">who care about craft.</span>
               </h1>
               <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-canvas-600 sm:mt-2">
@@ -608,7 +625,7 @@ export default function CreativeLeadForm({ category }: { category?: { formType: 
                 {errors.professional_summary && <p className="mt-2 text-sm text-red-600">{errors.professional_summary}</p>}
               </div>
             ) : (
-            <div id="field-role">
+            <div id="field-role" hidden={!!selection}>
               <p className="mb-3 text-sm font-medium text-canvas-700">
                 Role<span className="ml-1 text-red-500">*</span>
               </p>
@@ -627,7 +644,7 @@ export default function CreativeLeadForm({ category }: { category?: { formType: 
 
             )}
 
-            <div id="field-work_type_seeking">
+            <div id="field-work_type_seeking" hidden={!!selection}>
               <p className="mb-3 text-sm font-medium text-canvas-700">
                 What are you looking for?<span className="ml-1 text-red-500">*</span>
               </p>

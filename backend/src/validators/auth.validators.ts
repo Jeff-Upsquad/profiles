@@ -12,10 +12,23 @@ export const talentSignupCodeSendSchema = z.object({
   full_name: z.string().max(200).optional(),
 });
 
+const signupCategoriesSchema = z.array(z.string().refine(
+    (value) => SIGNUP_CATEGORIES.some((c) => c.value === value),
+    'Choose a valid category',
+  )).min(1, 'Choose at least one category').max(SIGNUP_CATEGORIES.length)
+    .transform((values) => [...new Set(values)]).optional();
+
 export const signupTalentApplicationSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters'),
   application: createLeadSchema,
+  signup_categories: signupCategoriesSchema,
+  signup_intent: z.enum(['jobs', 'partner', 'both']).optional(),
   otp: talentSignupOtpSchema,
+}).superRefine((value, ctx) => {
+  if (value.signup_categories?.length) {
+    const primary = SIGNUP_CATEGORIES.find((c) => c.value === value.signup_categories![0]);
+    if (primary?.formType !== value.application.form_type) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['signup_categories'], message: 'The application must match your primary category' });
+  }
 });
 
 export const signupTalentSchema = z.object({
@@ -36,11 +49,8 @@ export const signupTalentSchema = z.object({
   // the signup link; `signup_ref` is a fallback (referrer URL / campaign) used
   // only when no explicit role is present. Both are hints — the server resolves
   // them and stores nothing it can't map.
-  signup_categories: z.array(z.string().refine(
-    (value) => SIGNUP_CATEGORIES.some((c) => c.value === value),
-    'Choose a valid category',
-  )).min(1, 'Choose at least one category').max(SIGNUP_CATEGORIES.length)
-    .transform((values) => [...new Set(values)]).optional(),
+  signup_categories: signupCategoriesSchema,
+  signup_intent: z.enum(['jobs', 'partner', 'both']).optional(),
   signup_role: z.string().max(120).optional(),
   signup_ref: z.string().max(500).optional(),
 });

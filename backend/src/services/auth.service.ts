@@ -6,7 +6,7 @@ import { checkInvitation, markInvitationAccepted } from './invite.service.js';
 import { getAdminSetting } from './admin.service.js';
 import type { SignupTalentInput, SignupAgencyInput, LoginInput } from '../validators/auth.validators.js';
 import type { CreateLeadInput } from '../validators/lead.validators.js';
-import { signupFormTypes } from '../../../shared/src/signupCategories.js';
+import { signupWorkTypes, signupFormTypes } from '../../../shared/src/signupCategories.js';
 import { workIntent } from '../lib/work-intent.js';
 import { formTypeFromSignupHint } from '../lib/signup-category.js';
 import { roleFromAuthUser } from '../lib/auth-role.js';
@@ -16,7 +16,7 @@ import type { UserRole } from '../../../shared/src/types/auth.js';
 export async function signupTalent(input: SignupTalentInput, application?: CreateLeadInput) {
   const {
     email, password, full_name, country, state, current_district,
-    signup_role, signup_ref, signup_categories, otp, ...profileData
+    signup_role, signup_ref, signup_categories, signup_intent, otp, ...profileData
   } = input;
 
   // Resolve where they came from. An explicit ?role= on the signup link beats
@@ -67,7 +67,7 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
 
   // Ops review flag only. Pending talent can sign in and use the app immediately.
   const autoApprove = (await getAdminSetting<boolean>('auto_approve_signups')) === true;
-  const intent = application ? workIntent(application.work_type_seeking) : null;
+  const intent = signup_intent ? workIntent(signupWorkTypes(signup_intent)) : application ? workIntent(application.work_type_seeking) : null;
 
   // Insert into talent_users table
   const { error: profileError } = await supabaseAdmin
@@ -81,7 +81,7 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
       native_place: profileData.native_place ?? null,
       current_location: profileData.current_location ?? null,
       languages_spoken: profileData.languages_spoken ?? [],
-      ...(application ? {
+      ...(intent ? {
         wants_jobs: intent!.jobs,
         partner_approval_status: intent!.partner ? 'pending' : null,
         partner_requested_at: intent!.partner ? new Date().toISOString() : null,
@@ -95,7 +95,7 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
       ...(signupFormType
         ? { signup_form_type: signupFormType, signup_source: signupSource }
         : {}),
-      ...((application ? intent!.jobs : autoApprove)
+      ...((intent ? intent.jobs : autoApprove)
         ? { approval_status: 'approved' as const, approved_at: new Date().toISOString() }
         : {}),
     });
@@ -259,8 +259,8 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
   };
 }
 
-export async function signupTalentApplication(input: { password: string; application: CreateLeadInput; otp: SignupTalentInput['otp'] }) {
-  const a = input.application;
+export async function signupTalentApplication(input: { password: string; application: CreateLeadInput; otp: SignupTalentInput['otp']; signup_categories?: string[]; signup_intent?: SignupTalentInput['signup_intent'] }) {
+  const a = input.signup_intent ? { ...input.application, work_type_seeking: signupWorkTypes(input.signup_intent) } as CreateLeadInput : input.application;
   return signupTalent({
     email: a.email,
     password: input.password,
@@ -278,6 +278,8 @@ export async function signupTalentApplication(input: { password: string; applica
       languages_spoken: a.languages.map((language) => ({ language, proficiency: '' })),
     } : {}),
     signup_role: a.form_type,
+    signup_categories: input.signup_categories,
+    signup_intent: input.signup_intent,
   }, a);
 }
 

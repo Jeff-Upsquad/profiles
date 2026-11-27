@@ -1,7 +1,8 @@
 'use client';
 
-import SignupTalent from '@/views/auth/SignupTalent';
+import { Suspense } from 'react';
+import TalentSignupFlow from '@/views/auth/TalentSignupFlow';
 
 export default function SignupTalentPage() {
-  return <SignupTalent />;
+  return <Suspense><TalentSignupFlow /></Suspense>;
 }

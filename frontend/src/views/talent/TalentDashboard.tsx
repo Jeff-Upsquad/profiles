@@ -12,6 +12,7 @@ import { WhatsAppUpdatesToggle } from '@/components/subscriptions/TalentOffersVi
 import TalentJobsView from '@/components/jobs/talent/TalentJobsView';
 import ModuleUnlockGate from '@/components/training/ModuleUnlockGate';
 import PartnerLockedView from '@/components/partner/PartnerLockedView';
+import SignupProfileCards from '@/components/talent/SignupProfileCards';
 import TalentDesktopOverview from '@/components/talent/TalentDesktopOverview';
 
 type BooleanStageKey =
@@ -268,7 +269,7 @@ export default function TalentDashboard() {
 
   if (!onboarded) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
+      <div className="space-y-6"><SignupProfileCards /><div className="flex items-center justify-center min-h-[60vh]">
         <div className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-[#E7E7EA] bg-white px-8 py-12 text-center shadow-[0_8px_30px_-6px_rgba(0,0,0,0.08)]">
           <div className="hero-glow-purple absolute inset-0 pointer-events-none" />
           <div className="relative">
@@ -292,7 +293,7 @@ export default function TalentDashboard() {
             </Link>
           </div>
         </div>
-      </div>
+      </div></div>
     );
   }
 
@@ -317,12 +318,13 @@ export default function TalentDashboard() {
   // Not measured yet — render nothing rather than the wrong body.
   if (!layout) return null;
 
-  const creatorCta = <CreatorProfileCta hasProfile={hasCreatorProfile} loading={isCreator && creatorProfilesLoading} />;
+  const creatorCta = !user?.signup_categories?.length && isCreator ? <CreatorProfileCta hasProfile={hasCreatorProfile} loading={isCreator && creatorProfilesLoading} /> : null;
 
   if (layout === 'overview') {
     return (
       <div className="space-y-6">
         <TalentDesktopOverview wantsJobs={wantsJobs}>
+          <SignupProfileCards />
           {creatorCta}
           {partnerAvailable && <WhatsAppUpdatesToggle />}
           {onboardingStrip}
@@ -333,6 +335,7 @@ export default function TalentDashboard() {
 
   return (
     <div className="space-y-6">
+      <SignupProfileCards />
       {creatorCta}
 
       {onboardingStrip}

@@ -13,6 +13,8 @@ import AlreadySubmittedSheet from '@/components/forms/AlreadySubmittedSheet';
 import SubmissionResultScreen from '@/components/forms/SubmissionResultScreen';
 import TalentSignupOtp, { signupOtpValue, type TalentSignupOtpState } from '@/components/forms/TalentSignupOtp';
 import SignupCredentials from '@/components/forms/SignupCredentials';
+import { useAuth } from '@/context/AuthContext';
+import { signupWorkTypes, type TalentSignupSelection } from '../../../../shared/src/signupCategories';
 import { useDuplicateContactCheck } from '@/hooks/useDuplicateContactCheck';
 
 interface FormValues {
@@ -84,9 +86,12 @@ function Section({ index, title, description, delay = 0, children }: SectionProp
   );
 }
 
-export default function SalesLeadForm() {
+export default function SalesLeadForm({ selection }: { selection?: TalentSignupSelection } = {}) {
   const searchParams = useSearchParams();
-  const [form, setForm] = useState(initial);
+  const { login } = useAuth();
+  const [form, setForm] = useState(() => ({ ...initial,
+    ...(selection ? { work_type_seeking: signupWorkTypes(selection.intent) } : {}),
+  }));
   const [otp, setOtp] = useState<TalentSignupOtpState | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -207,7 +212,7 @@ export default function SalesLeadForm() {
     }
     setSubmitting(true);
     try {
-      const { data } = await axios.post('/api/auth/signup/talent/application', { password, otp: verification, application: {
+      const { data } = await axios.post('/api/auth/signup/talent/application', { password, otp: verification, ...(selection ? { signup_categories: selection.categories, signup_intent: selection.intent } : {}), application: {
         form_type: 'sales',
         name: form.name.trim(),
         phone: form.phone.replace(/\s/g, ''),
@@ -224,6 +229,17 @@ export default function SalesLeadForm() {
         utm_medium: searchParams.get('utm_medium') || undefined,
         utm_campaign: searchParams.get('utm_campaign') || undefined,
       }});
+      if (selection) {
+        try {
+          try { sessionStorage.removeItem('squadhire:talent-signup-selection'); } catch { /* Storage is optional. */ }
+          await login(form.email.trim(), password, '/talent/dashboard', 'talent');
+        } catch {
+          setApprovalResult({ approved: data.auto_approved, redirect_url: '/login/talent?next=%2Ftalent%2Fdashboard', message: 'Your account is ready. Sign in to continue.' });
+          setSubmitted(true);
+          setSubmitting(false);
+        }
+        return;
+      }
       setSubmitting(false);
       setChecking(true);
       await new Promise((r) => setTimeout(r, 10000));
@@ -583,7 +599,7 @@ export default function SalesLeadForm() {
             description="What you do, and where you&rsquo;ve done it."
             delay={0.15}
           >
-            <div id="field-work_type_seeking">
+            <div id="field-work_type_seeking" hidden={!!selection}>
               <p className="mb-3 text-sm font-medium text-canvas-700">
                 What are you looking for?<span className="ml-1 text-red-500">*</span>
               </p>

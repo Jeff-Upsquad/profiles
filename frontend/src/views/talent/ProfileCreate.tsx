@@ -137,6 +137,25 @@ export default function ProfileCreate() {
       .filter((p) => p.status !== 'inactive')
       .map((p) => [p.category_id, p] as const)
   );
+  const handledCategoryLink = useRef(false);
+  useEffect(() => {
+    if (handledCategoryLink.current || !categories || !profilesLoaded || creatorBasicGateChecking) return;
+    const slug = new URLSearchParams(window.location.search).get('category');
+    if (!slug) return;
+    handledCategoryLink.current = true;
+    const category = categories.find((c) => c.slug === slug && c.slug !== 'designer-editor');
+    if (!category) return;
+    const owned = (profiles ?? []).find((p) => p.category_id === category.id && p.status !== 'inactive');
+    if (owned) {
+      router.replace(`/talent/profiles/${owned.id}${owned.status === 'draft' || needsProfileResubmission(owned) ? '/edit' : ''}`);
+    } else if (creatorBasicGateLocked) {
+      toast.error('Complete your Basic Profile before adding another job profile');
+      router.replace('/talent/basic-profile');
+    } else {
+      setSelectedCategory(category);
+    }
+  }, [categories, profiles, profilesLoaded, creatorBasicGateChecking, creatorBasicGateLocked, router]);
+
   // Show every creatable category (the combined "Designer + Editor" is
   // ghost-only, never picked directly). Categories the talent already has a
   // profile in stay visible and clickable — they route to that profile

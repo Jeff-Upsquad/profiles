@@ -19,7 +19,7 @@ import { COUNTRY_CODES } from '@/constants/country-codes';
 import AlreadySubmittedSheet from '@/components/forms/AlreadySubmittedSheet';
 import toast from 'react-hot-toast';
 import { PROFILE_SQUADS } from '@/data/jobProfileSquads';
-import { SIGNUP_CATEGORIES } from '../../../../shared/src/signupCategories';
+import { type TalentSignupSelection, SIGNUP_CATEGORIES } from '../../../../shared/src/signupCategories';
 
 const SUPPORT_PHONE_DIGITS = '919995266342';
 const WHATSAPP_URL = `https://wa.me/${SUPPORT_PHONE_DIGITS}`;
@@ -88,7 +88,7 @@ interface CheckResult {
   prefilled_candidate: PrefilledCandidate | null;
 }
 
-export default function SignupTalent({ creatorSignup = false }: { creatorSignup?: boolean }) {
+export default function SignupTalent({ creatorSignup = false, selection }: { creatorSignup?: boolean; selection?: TalentSignupSelection }) {
   const { user, isLoading: authLoading, login } = useAuth();
   const router = useRouter();
 
@@ -224,7 +224,7 @@ export default function SignupTalent({ creatorSignup = false }: { creatorSignup?
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
-    const signupCategories = creatorSignup ? ['social-media-creator'] : categories;
+    const signupCategories = selection?.categories ?? (creatorSignup ? ['social-media-creator'] : categories);
     if (!signupCategories.length) {
       setCategoryError(true);
       document.getElementById('signup-categories')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -249,6 +249,7 @@ export default function SignupTalent({ creatorSignup = false }: { creatorSignup?
         state: form.state || undefined,
         current_district: form.current_district || undefined,
         signup_categories: signupCategories,
+        signup_intent: selection?.intent,
         signup_role: signupOrigin.role || undefined,
         signup_ref: signupOrigin.ref || undefined,
       });
