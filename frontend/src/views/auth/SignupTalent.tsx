@@ -101,8 +101,7 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
   const categoryGroups = PROFILE_SQUADS.map((squad) => ({
     squad,
     choices: SIGNUP_CATEGORIES.filter((category) => squad.categorySlugs.includes(category.value)
-      && (!categoryQuery || category.label.toLowerCase().includes(categoryQuery)
-        || squad.name.toLowerCase().includes(categoryQuery))),
+      && (!categoryQuery || category.label.toLowerCase().includes(categoryQuery))),
   })).filter((group) => group.choices.length > 0);
 
   const [view, setView] = useState<ViewState>('form');

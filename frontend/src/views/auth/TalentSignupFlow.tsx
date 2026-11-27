@@ -59,7 +59,7 @@ export default function TalentSignupFlow() {
   }, [step]);
 
   const query = search.trim().toLowerCase();
-  const groups = PROFILE_SQUADS.map((squad) => ({ squad, choices: SIGNUP_CATEGORIES.filter((c) => squad.categorySlugs.includes(c.value) && (!query || `${c.label} ${squad.name} ${squad.description}`.toLowerCase().includes(query))) })).filter((g) => g.choices.length);
+  const groups = PROFILE_SQUADS.map((squad) => ({ squad, choices: SIGNUP_CATEGORIES.filter((c) => squad.categorySlugs.includes(c.value) && (!query || c.label.toLowerCase().includes(query))) })).filter((g) => g.choices.length);
   const selected = SIGNUP_CATEGORIES.filter((c) => categories.includes(c.value));
   const primaryCategory = SIGNUP_CATEGORIES.find((c) => c.value === (categories.length === 1 ? categories[0] : primary));
   const selection: TalentSignupSelection | null = intent && primaryCategory ? { intent, categories: [primaryCategory.value, ...categories.filter((v) => v !== primaryCategory.value)] } : null;
@@ -113,7 +113,7 @@ export default function TalentSignupFlow() {
             </label>)}
           </div> : <div className="mt-6">
             <div className="mb-4 flex items-center justify-between gap-3"><span className="rounded-full bg-[#FFFAC2] px-3 py-1 text-xs font-medium">{intent && SIGNUP_INTENT_LABELS[intent]}</span><button type="button" onClick={() => changeStep(1)} className="text-xs text-gray-500 underline underline-offset-4">Change interests</button></div>
-            <Input type="search" aria-label="Search squads and categories" placeholder="Search squads or categories…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input type="search" aria-label="Search categories" placeholder="Search categories…" value={search} onChange={(e) => setSearch(e.target.value)} />
             <div className="mt-4 space-y-3">
               {groups.map(({ squad, choices }) => {
                 const open = !!query || expanded.includes(squad.id);

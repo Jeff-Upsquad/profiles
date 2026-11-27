@@ -157,14 +157,8 @@ export function groupCategoriesBySquad(
   for (const cat of categories) {
     const squad = categorySquadMap.get(cat.slug) ?? fallbackSquad;
 
-    if (query) {
-      const nameMatch = cat.name.toLowerCase().includes(query);
-      const descMatch = (cat.description ?? '').toLowerCase().includes(query);
-      const squadMatch =
-        squad.name.toLowerCase().includes(query) || squad.shortName.toLowerCase().includes(query);
-      if (!nameMatch && !descMatch && !squadMatch) {
-        continue;
-      }
+    if (query && !cat.name.toLowerCase().includes(query)) {
+      continue;
     }
 
     if (!grouped.has(squad.id)) {
