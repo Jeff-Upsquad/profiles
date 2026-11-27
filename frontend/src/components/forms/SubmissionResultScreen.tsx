@@ -193,10 +193,10 @@ export default function SubmissionResultScreen({
         </div>
 
         <h2 className="font-display-saas text-2xl font-bold tracking-tight text-canvas-900">
-          Thank <span className="text-prism">you</span>.
+          Application <span className="text-prism">received</span>.
         </h2>
         <p className="mt-3 text-canvas-600">
-          {result?.message || 'Your Partner Program request is pending review. You can sign in and complete training while you wait.'}
+          {result?.message || 'We have received your Partner Program application. Our team will review it and contact you on WhatsApp.'}
         </p>
         {result?.redirect_url && (
           <a href={result.redirect_url} className="btn-iridescent mt-7">

@@ -26,7 +26,7 @@ export default function SignupCredentials({
         <div>
           <p className="font-mono-editorial text-[11px] uppercase tracking-[0.16em] text-canvas-400">Final step</p>
           <h2 className="font-display-saas mt-3 text-2xl font-bold text-canvas-900">Create your SquadHire account</h2>
-          <p className="mt-3 text-sm text-canvas-500">Use this password to continue your training and profile after signup.</p>
+          <p className="mt-3 text-sm text-canvas-500">Choose a password for your SquadHire account.</p>
         </div>
         <div className="space-y-5">
           <Input

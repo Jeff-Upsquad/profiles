@@ -73,10 +73,10 @@ export default function TalentSignupFlow() {
   if (isLoading || user) return <div className="flex min-h-screen items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-black" /></div>;
 
   if (step === 3 && selection && primaryCategory) return <>
-    {process.env.NEXT_PUBLIC_SIGNUP_PREVIEW === '1' && <div className="bg-[#FFFAC2] px-5 py-3 text-center text-xs">Local UI preview · WhatsApp verification and account creation are disabled. <Link href="/preview/talent-signup-home" className="font-semibold underline">Preview your Home cards →</Link></div>}
+    {process.env.NEXT_PUBLIC_SIGNUP_PREVIEW === '1' && <div className="bg-[#FFFAC2] px-5 py-3 text-center text-xs">Local preview · Test accounts only. Use WhatsApp code 123456; no real messages are sent. <Link href="/preview/talent-signup-home" className="font-semibold underline">Preview your Home cards →</Link></div>}
     <div className="border-b border-[#E7E7EA] bg-white px-5 py-4">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 text-sm">
-        <div><p className="font-semibold text-[#0a0a0a]">{primaryCategory.label} application <span className="ml-2 rounded-full bg-[#FFFAC2] px-2 py-1 text-xs">Primary category</span></p><p className="mt-2 text-xs text-gray-500">{SIGNUP_INTENT_LABELS[selection.intent]} · {selection.categories.length} {selection.categories.length === 1 ? 'category' : 'categories'} selected. Complete your other job profiles from Home after signing up.</p></div>
+        <div><p className="font-semibold text-[#0a0a0a]">{primaryCategory.label} application <span className="ml-2 rounded-full bg-[#FFFAC2] px-2 py-1 text-xs">Primary category</span></p><p className="mt-2 text-xs text-gray-500">{SIGNUP_INTENT_LABELS[selection.intent]} · {selection.categories.length} {selection.categories.length === 1 ? 'category' : 'categories'} selected. Complete your other job profiles from Home {selection.intent === 'partner' ? 'after approval' : 'after signing up'}.</p></div>
         <button type="button" onClick={() => changeStep(2)} className="shrink-0 text-sm font-medium underline underline-offset-4">Edit selections</button>
       </div>
     </div>
@@ -88,7 +88,7 @@ export default function TalentSignupFlow() {
 
   return <main className="min-h-screen bg-canvas-100 px-4 py-6 sm:px-8 sm:py-10">
     <div className="mx-auto max-w-3xl">
-      {process.env.NEXT_PUBLIC_SIGNUP_PREVIEW === '1' && <p className="mb-5 rounded-xl border border-[#E7E7EA] bg-white p-3 text-center text-xs text-gray-500">Local UI preview · Account creation is disabled. <Link href="/preview/talent-signup-home" className="font-medium text-black underline">Preview Home</Link></p>}
+      {process.env.NEXT_PUBLIC_SIGNUP_PREVIEW === '1' && <p className="mb-5 rounded-xl border border-[#E7E7EA] bg-white p-3 text-center text-xs text-gray-500">Local preview · Test accounts only. WhatsApp code: 123456. <Link href="/preview/talent-signup-home" className="font-medium text-black underline">Preview Home</Link></p>}
       <header className="mb-7 flex items-center justify-between gap-4">
         <Link href="/" className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a0a0a]"><span className="bg-prism h-4 w-4 rounded-md" /></span><span className="font-display-saas text-lg font-bold tracking-tight">SquadHire</span></Link>
         <p className="text-xs text-gray-500">Already a member? <Link href="/login/talent" className="ml-1 font-semibold text-[#0a0a0a] underline underline-offset-4">Sign in</Link></p>

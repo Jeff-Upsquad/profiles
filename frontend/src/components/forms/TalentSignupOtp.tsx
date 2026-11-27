@@ -53,7 +53,7 @@ export default function TalentSignupOtp({ phone, email, name, value, onChange, d
 
   return <section className="space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-4" aria-label="WhatsApp verification">
     <p className="text-sm font-semibold text-gray-900">Verify your WhatsApp number</p>
-    <p className="text-sm text-gray-600">We’ll send a 6-digit code to your WhatsApp number. Enter it below to create your account.</p>
+    <p className="text-sm text-gray-600">We’ll send a 6-digit code to your WhatsApp number. Enter it below to continue.</p>
     <Button type="button" variant="outline" loading={sending} disabled={disabled || remaining > 0}
       onClick={send}>{remaining > 0 ? `Resend in ${remaining}s` : current ? 'Resend WhatsApp code' : 'Send WhatsApp code'}</Button>
     {current && <>

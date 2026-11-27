@@ -12,6 +12,7 @@ import { COUNTRY_CODES } from '@/constants/country-codes';
 import AlreadySubmittedSheet from '@/components/forms/AlreadySubmittedSheet';
 import SubmissionResultScreen from '@/components/forms/SubmissionResultScreen';
 import TalentSignupOtp, { signupOtpValue, type TalentSignupOtpState } from '@/components/forms/TalentSignupOtp';
+import ApplicationSteps from '@/components/forms/ApplicationSteps';
 import SignupCredentials from '@/components/forms/SignupCredentials';
 import { useAuth } from '@/context/AuthContext';
 import { signupWorkTypes, type TalentSignupSelection } from '../../../../shared/src/signupCategories';
@@ -142,7 +143,7 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
     'industry_experience',
   ];
 
-  const validate = (): { ok: boolean; errs: Partial<Record<keyof FormValues, string>> } => {
+  const validate = (fields?: string[]): { ok: boolean; errs: Partial<Record<keyof FormValues, string>> } => {
     const errs: Partial<Record<keyof FormValues, string>> = {};
 
     if (!form.name.trim()) errs.name = 'Name is required';
@@ -165,6 +166,11 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
     if (!form.experience_years.trim()) errs.experience_years = 'Years of experience is required';
     if (!form.industry_experience.trim()) errs.industry_experience = 'Industry experience is required';
 
+    if (fields) {
+      for (const key of Object.keys(errs) as (keyof FormValues)[]) {
+        if (!fields.includes(key)) delete errs[key];
+      }
+    }
     setErrors(errs);
     return { ok: Object.keys(errs).length === 0, errs };
   };
@@ -229,6 +235,13 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
         utm_medium: searchParams.get('utm_medium') || undefined,
         utm_campaign: searchParams.get('utm_campaign') || undefined,
       }});
+      if (data.platform_access === false) {
+        try { sessionStorage.removeItem('squadhire:talent-signup-selection'); } catch { /* Storage is optional. */ }
+        setApprovalResult({ approved: false, message: data.approved_message || data.message });
+        setSubmitted(true);
+        setSubmitting(false);
+        return;
+      }
       if (selection) {
         try {
           try { sessionStorage.removeItem('squadhire:talent-signup-selection'); } catch { /* Storage is optional. */ }
@@ -342,16 +355,16 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
 
             <div className="surface-saas grid grid-cols-2 gap-3 px-4 py-3 sm:gap-4 sm:px-4 sm:py-3">
               <div>
-                <p className="font-display-saas text-lg font-bold text-canvas-900 sm:text-2xl">03</p>
-                <p className="mt-0.5 text-xs font-medium text-canvas-500 sm:mt-1">Chapters</p>
+                <p className="font-display-saas text-lg font-bold text-canvas-900 sm:text-2xl">{selection ? '5' : '03'}</p>
+                <p className="mt-0.5 text-xs font-medium text-canvas-500 sm:mt-1">{selection ? 'Steps' : 'Chapters'}</p>
               </div>
               <div>
                 <p className="font-display-saas text-lg font-bold text-canvas-900 sm:text-2xl">~2m</p>
                 <p className="mt-0.5 text-xs font-medium text-canvas-500 sm:mt-1">Time</p>
               </div>
               <div>
-                <p className="font-display-saas text-lg font-bold text-canvas-900 sm:text-2xl">10s</p>
-                <p className="mt-0.5 text-xs font-medium text-canvas-500 sm:mt-1">Auto-review</p>
+                <p className="font-display-saas text-lg font-bold text-canvas-900 sm:text-2xl">{selection?.intent === 'partner' ? 'Review' : selection ? 'Instant' : '10s'}</p>
+                <p className="mt-0.5 text-xs font-medium text-canvas-500 sm:mt-1">{selection ? 'Platform access' : 'Auto-review'}</p>
               </div>
               <div>
                 <p className="font-display-saas text-prism text-lg font-bold sm:text-2xl">∞</p>
@@ -361,7 +374,15 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
           </div>
         </header>
 
-        <form onSubmit={handleSubmit} noValidate className="pb-20">
+        <ApplicationSteps enabled={!!selection} onSubmit={handleSubmit} validateStep={(fields) => {
+          if (!validate(fields).ok) return false;
+          if (fields.includes('mobile_verification') && !signupOtpValue(otp, form.phone, form.email)) {
+            setServerError('Request and enter your 6-digit WhatsApp code to continue.');
+            return false;
+          }
+          setServerError('');
+          return true;
+        }} busy={submitting || dup.checkingEmail || dup.checkingPhone} className="pb-20">
           {serverError && (
             <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
               {serverError}
@@ -370,21 +391,10 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
 
           <Section
             index="01"
-            title="Personal Details"
-            description="Who you are."
+            title="Mobile verification"
+            description="Enter your mobile number and email, then request your WhatsApp code."
             delay={0.05}
           >
-            <div id="field-name" className="field-saas">
-              <Input
-                label="Name"
-                required
-                placeholder="Your full name"
-                value={form.name}
-                onChange={set('name')}
-                error={errors.name}
-              />
-            </div>
-
             <div id="field-phone" className="field-saas">
               <label className="block">WhatsApp Number<span className="ml-1 text-red-500">*</span></label>
               <div className="mt-2 flex items-stretch gap-2">
@@ -447,7 +457,6 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
                 </p>
               )}
             </div>
-
             <div id="field-email" className="field-saas">
               <Input
                 label="Email"
@@ -486,6 +495,27 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
                 </p>
               )}
             </div>
+            <div id="field-mobile_verification">
+              <TalentSignupOtp phone={form.phone} email={form.email} name={form.name} value={otp} onChange={setOtp} disabled={submitting} />
+            </div>
+          </Section>
+
+          <Section
+            index="02"
+            title="Personal Details"
+            description="Who you are."
+            delay={0.05}
+          >
+            <div id="field-name" className="field-saas">
+              <Input
+                label="Name"
+                required
+                placeholder="Your full name"
+                value={form.name}
+                onChange={set('name')}
+                error={errors.name}
+              />
+            </div>
 
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               <div id="field-age" className="field-saas">
@@ -514,7 +544,7 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
           </Section>
 
           <Section
-            index="02"
+            index="03"
             title="Location"
             description="Where you&rsquo;re based."
             delay={0.1}
@@ -594,7 +624,7 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
           </Section>
 
           <Section
-            index="03"
+            index="04"
             title="Experience"
             description="What you do, and where you&rsquo;ve done it."
             delay={0.15}
@@ -643,7 +673,7 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
           </Section>
 
           {/* Submit */}
-          <TalentSignupOtp phone={form.phone} email={form.email} name={form.name} value={otp} onChange={setOtp} disabled={submitting} />
+
           <SignupCredentials password={password} confirmPassword={confirmPassword} onPasswordChange={setPassword} onConfirmPasswordChange={setConfirmPassword} />
           <div className="card-saas mt-5 flex flex-col gap-6 px-6 py-9 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:px-10 sm:py-9">
             {dup.anyDuplicate && (
@@ -668,7 +698,7 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
                   Ready when you are.
                 </p>
                 <p className="mt-1 text-sm text-canvas-500">
-                  We&rsquo;ll review and respond within minutes.
+                  {selection?.intent === 'partner' ? 'Your application will be reviewed. We’ll contact you on WhatsApp.' : 'Create your account and get started.'}
                 </p>
               </div>
             )}
@@ -695,7 +725,7 @@ export default function SalesLeadForm({ selection }: { selection?: TalentSignupS
           <p className="mt-10 text-center text-xs text-canvas-400">
             SquadHire · Powered by UpSquad · 2026
           </p>
-        </form>
+        </ApplicationSteps>
       </div>
 
       <AlreadySubmittedSheet

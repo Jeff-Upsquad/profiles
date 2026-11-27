@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/api';
+import ApplicationSteps, { ApplicationStep } from '@/components/forms/ApplicationSteps';
 import TalentSignupOtp, { signupOtpValue, type TalentSignupOtpState } from '@/components/forms/TalentSignupOtp';
 import Input from '@/components/ui/Input';
 import Select from '@/components/ui/Select';
@@ -97,6 +98,7 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
   const [expandedSquads, setExpandedSquads] = useState<string[]>(creatorSignup ? ['marketing'] : ['content-creation']);
   const [categoryError, setCategoryError] = useState(false);
   const [loginFailed, setLoginFailed] = useState(false);
+  const [applicationPending, setApplicationPending] = useState(false);
   const categoryQuery = categorySearch.trim().toLowerCase();
   const categoryGroups = PROFILE_SQUADS.map((squad) => ({
     squad,
@@ -238,7 +240,7 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
     if (!verification) { toast.error('Request and enter your WhatsApp code to continue.'); return; }
     setSubmitting(true);
     try {
-      await api.post('/auth/signup/talent', {
+      const { data } = await api.post('/auth/signup/talent', {
         otp: verification,
         email: form.email.trim(),
         password: form.password,
@@ -253,6 +255,11 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
         signup_ref: signupOrigin.ref || undefined,
       });
       setView('success');
+      if (data.platform_access === false) {
+        setApplicationPending(true);
+        try { sessionStorage.removeItem('squadhire:talent-signup-selection'); } catch { /* Storage is optional. */ }
+        return;
+      }
       try {
         await login(form.email.trim(), form.password, '/talent/dashboard', 'talent');
       } catch {
@@ -293,7 +300,7 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
         <Card className="p-6 sm:p-8">
           {process.env.NEXT_PUBLIC_SIGNUP_PREVIEW === '1' && (
             <p className="mb-6 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-500" role="status">
-              Local preview — real account creation is disabled until the database change is deployed.
+              Local preview — test accounts only. Use WhatsApp code 123456; no real messages are sent.
             </p>
           )}
           {/* ── Success State ── */}
@@ -304,9 +311,9 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-              <h2 className="text-2xl font-bold text-gray-900">Account Created!</h2>
+              <h2 className="text-2xl font-bold text-gray-900">{applicationPending ? 'Application received' : 'Account Created!'}</h2>
               <p className="mt-2 text-sm text-gray-500" role="status">
-                {loginFailed ? 'Your account is ready. Automatic sign-in could not finish. Sign in to continue with the account you just created.' : 'Taking you to the app…'}
+                {applicationPending ? 'We have received your Partner Program application. Our team will review it and contact you on WhatsApp.' : loginFailed ? 'Your account is ready. Automatic sign-in could not finish. Sign in to continue with the account you just created.' : 'Taking you to the app…'}
               </p>
               {loginFailed && <Link href="/login/talent" className="mt-6 inline-flex items-center gap-1 text-sm font-medium text-[#0a0a0a] hover:text-[#0a0a0a]">Continue to sign in</Link>}
             </div>
@@ -322,8 +329,19 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
                 </p>
               </div>
 
-              {creatorSignup && <p className="mb-4 rounded-xl bg-[#FFFAC2]/40 p-4 text-sm text-gray-700">For individuals and channels on Facebook, Instagram, TikTok, YouTube and more. Training and basic profile details are optional. Create your content creation profile and explore assignments and subscriptions.</p>}
-              <form onSubmit={handleSubmit} className="space-y-4">
+              {creatorSignup && <p className="mb-4 rounded-xl bg-[#FFFAC2]/40 p-4 text-sm text-gray-700">For individuals and channels on Facebook, Instagram, TikTok, YouTube and more. {selection?.intent === 'partner' ? 'Your Partner Program application will be reviewed before platform access is enabled.' : 'Training and basic profile details are optional. Create your content creation profile and explore assignments and subscriptions.'}</p>}
+              <ApplicationSteps enabled={!!selection} onSubmit={handleSubmit} busy={submitting || checkLoading || !canProceed} validateStep={(fields) => {
+                if (fields.includes('mobile_verification')) {
+                  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email) || form.phone.replace(/\D/g, '').length < 8) {
+                    toast.error('Enter a valid email and WhatsApp number.'); return false;
+                  }
+                  if (!signupOtpValue(otp, form.phone, form.email)) {
+                    toast.error('Request and enter your 6-digit WhatsApp code to continue.'); return false;
+                  }
+                }
+                if (fields.includes('full_name') && (!form.full_name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email) || form.phone.replace(/\D/g, '').length < 8)) { toast.error('Enter your name, a valid email and WhatsApp number.'); return false; }
+                return true;
+              }} className="space-y-4">
                 {!creatorSignup && <section id="signup-categories" aria-labelledby="category-heading" className="pb-2">
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <h3 id="category-heading" className="text-sm font-semibold text-gray-800">Applying Categories <span className="font-normal text-gray-500">(select all that apply)</span></h3>
@@ -366,6 +384,9 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
                   {!!categories.length && <p className="mt-3 text-xs leading-5 text-gray-500">Selected: {SIGNUP_CATEGORIES.filter((c) => categories.includes(c.value)).map((c) => c.label).join(', ')}</p>}
                   {categoryError && <p role="alert" className="mt-2 text-xs text-red-600">Choose at least one category to continue.</p>}
                 </section>}
+                <ApplicationStep index="01" title="Mobile verification">
+                  <fieldset className="space-y-4">
+
                 {/* Email + Phone — account-exists check fires as they type. */}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Input
@@ -450,12 +471,11 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
                   </div>
                 )}
 
-                {/* Remaining fields — open signup; disabled only if an account already exists. */}
-                <fieldset
-                  disabled={!canProceed}
-                  className={`space-y-4 ${canProceed ? '' : 'opacity-50 pointer-events-none select-none'}`}
-                  aria-hidden={!canProceed}
-                >
+                    <div id="field-mobile_verification"><TalentSignupOtp phone={form.phone} email={form.email} name={form.full_name} value={otp} onChange={setOtp} disabled={submitting || !canProceed} /></div>
+                  </fieldset>
+                </ApplicationStep>
+                <ApplicationStep index="02" title="Personal details">
+                  <div id="field-full_name">
                   <Input
                     label="Full Name"
                     id="signup-name"
@@ -466,36 +486,10 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
                     required
                   />
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Input
-                      label="Password"
-                      id="signup-password"
-                      autoComplete="new-password"
-                      minLength={8}
-                      type="password"
-                      value={form.password}
-                      onChange={set('password')}
-                      placeholder="Minimum 8 characters"
-                      required
-                    />
-                    <Input
-                      label="Confirm Password"
-                      id="signup-confirm-password"
-                      autoComplete="new-password"
-                      minLength={8}
-                      type="password"
-                      value={form.confirm_password}
-                      onChange={set('confirm_password')}
-                      placeholder="Re-enter password"
-                      required
-                      error={
-                        form.confirm_password && form.password !== form.confirm_password
-                          ? 'Passwords do not match'
-                          : undefined
-                      }
-                    />
                   </div>
-
+                </ApplicationStep>
+                <ApplicationStep index="03" title="Location">
+                  <fieldset disabled={!canProceed} className="space-y-4">
                   <div className="pt-2">
                     <h3 className="mb-3 text-sm font-semibold text-gray-800">Location</h3>
                     <div className="grid gap-4 sm:grid-cols-3">
@@ -544,14 +538,48 @@ export default function SignupTalent({ creatorSignup = false, selection }: { cre
                     </div>
                   </div>
 
-                  <TalentSignupOtp phone={form.phone} email={form.email} name={form.full_name} value={otp} onChange={setOtp} disabled={submitting || !canProceed} />
+                  </fieldset>
+                </ApplicationStep>
+                <ApplicationStep index="04" title="Account setup">
+                  <fieldset disabled={!canProceed} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Input
+                      label="Password"
+                      id="signup-password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      type="password"
+                      value={form.password}
+                      onChange={set('password')}
+                      placeholder="Minimum 8 characters"
+                      required
+                    />
+                    <Input
+                      label="Confirm Password"
+                      id="signup-confirm-password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      type="password"
+                      value={form.confirm_password}
+                      onChange={set('confirm_password')}
+                      placeholder="Re-enter password"
+                      required
+                      error={
+                        form.confirm_password && form.password !== form.confirm_password
+                          ? 'Passwords do not match'
+                          : undefined
+                      }
+                    />
+                  </div>
+
                   <div className="flex items-center justify-end pt-4 border-t border-gray-100">
                     <Button type="submit" loading={submitting} disabled={!canProceed}>
                       Create Account
                     </Button>
                   </div>
-                </fieldset>
-              </form>
+                  </fieldset>
+                </ApplicationStep>
+              </ApplicationSteps>
 
               <div className="mt-6 text-center text-sm text-gray-500">
                 Already have an account?{' '}

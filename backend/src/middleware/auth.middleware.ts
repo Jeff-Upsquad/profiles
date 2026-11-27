@@ -1,3 +1,4 @@
+import { assertTalentPlatformAccess } from '../services/talent-platform-access.service.js';
 import { Request, Response, NextFunction } from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from './errorHandler.middleware.js';
@@ -29,10 +30,12 @@ export async function authenticate(
     } = await supabaseAdmin.auth.getUser(token);
 
     if (!error && user) {
+      const role = roleFromAuthUser(user);
+      if (role === 'talent') await assertTalentPlatformAccess(user.id);
       req.user = {
         id: user.id,
         email: user.email!,
-        role: roleFromAuthUser(user),
+        role,
       };
       return next();
     }

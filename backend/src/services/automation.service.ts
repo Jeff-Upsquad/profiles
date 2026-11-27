@@ -570,7 +570,6 @@ export async function onLeadStatusChanged(
   if (options.source === 'crm_webhook') return;
 
   const mapping = await getCrmStatusMapping();
-  if (!mapping || !mapping.crm_webhook_url || !mapping.pipelines) return;
 
   const { data: lead } = await supabaseAdmin
     .from('lead_submissions')
@@ -582,15 +581,28 @@ export async function onLeadStatusChanged(
 
   // Each form_type maps to its own pipeline + status table. If this lead's
   // form_type isn't configured, skip silently — admin opts in per type.
-  const pipelineConfig = mapping.pipelines[lead.form_type];
-  if (!pipelineConfig) return;
+  const pipelineConfig = mapping?.pipelines?.[lead.form_type];
 
   // Resolve the *current* CRM stage name via the cached snapshot (mapping is
   // anchored to a stable stage id), so a rename in the CRM still targets the
   // right stage. Falls back to legacy name-valued mappings.
   const { resolveStageName } = await import('./crm-stage-mapping.js');
   const crmStage = resolveStageName(pipelineConfig, newStatus);
-  if (!crmStage) return;
+  if (!mapping?.crm_webhook_url || !pipelineConfig || !crmStage) {
+    // Categories without a CRM board (e.g. Social Media Creator) still get
+    // the existing approved receipt template. Mapped boards keep their stage
+    // automation, so a signup never gets both receipt paths.
+    if (newStatus === 'form_filled' && lead.phone) {
+      const { deliverCrmSystemEvent } = await import('../lib/crm-system-event.js');
+      const sent = await deliverCrmSystemEvent({
+        audience: 'talent', event: 'talent_application_received',
+        name: lead.name, phone: lead.phone, data: { program: 'UpSquad Partner Program' }, bodyParams: [],
+      });
+      await logEvent({ event_type: sent ? 'crm_message_sent' : 'crm_message_failed', lead_id: leadId,
+        triggered_by: 'system', metadata: { event: 'talent_application_received' } });
+    }
+    return;
+  }
 
   const payload = {
     event: 'status_changed',

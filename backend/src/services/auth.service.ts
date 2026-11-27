@@ -1,3 +1,4 @@
+import { assertTalentPlatformAccess } from './talent-platform-access.service.js';
 import { consumeTalentSignupCode } from './talent-signup-otp.service.js';
 import { isSocialMediaCreator } from '../../../shared/src/creatorRoles.js';
 import { supabaseAdmin, supabaseAnon } from '../config/supabase.js';
@@ -65,9 +66,11 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
 
   const userId = authData.user.id;
 
-  // Ops review flag only. Pending talent can sign in and use the app immediately.
-  const autoApprove = (await getAdminSetting<boolean>('auto_approve_signups')) === true;
-  const intent = signup_intent ? workIntent(signupWorkTypes(signup_intent)) : application ? workIntent(application.work_type_seeking) : null;
+  // Jobs gets immediate access; Partner-only applications wait for approval.
+  const intent = signup_intent ? workIntent(signupWorkTypes(signup_intent))
+    : application ? workIntent(application.work_type_seeking)
+      : { jobs: false, partner: true };
+  const platformAccess = intent.jobs;
 
   // Insert into talent_users table
   const { error: profileError } = await supabaseAdmin
@@ -95,9 +98,9 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
       ...(signupFormType
         ? { signup_form_type: signupFormType, signup_source: signupSource }
         : {}),
-      ...((intent ? intent.jobs : autoApprove)
+      ...(platformAccess
         ? { approval_status: 'approved' as const, approved_at: new Date().toISOString() }
-        : {}),
+        : { approval_status: 'pending' as const }),
     });
 
   if (profileError) {
@@ -107,8 +110,13 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
   }
 
   let applicationLeadId: string | null = null;
-  if (application) {
-    const { form_type, name, phone, email: applicationEmail, ...formData } = application;
+  // Creator signups are stored in talent_users, not the candidate-lead enum.
+  // Their receipt uses the system event below, without inventing a lead type.
+  if (application || (signupFormType && signupFormType !== 'social_media_creator')) {
+    const { form_type, name, phone, email: applicationEmail, ...formData } = application ?? {
+      form_type: signupFormType!, name: full_name, phone: profileData.phone!, email,
+      country, state, current_district, work_type_seeking: signupWorkTypes(signup_intent ?? 'partner'),
+    };
     const { data: lead, error: leadError } = await supabaseAdmin
       .from('lead_submissions')
       .insert({
@@ -120,9 +128,9 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
         resume_url: form_type === 'accountant' ? (formData as any).resume_url || null : null,
         status: 'form_filled',
         linked_talent_user_id: userId,
-        utm_source: formData.utm_source ?? null,
-        utm_medium: formData.utm_medium ?? null,
-        utm_campaign: formData.utm_campaign ?? null,
+        utm_source: ('utm_source' in formData ? formData.utm_source : null) ?? null,
+        utm_medium: ('utm_medium' in formData ? formData.utm_medium : null) ?? null,
+        utm_campaign: ('utm_campaign' in formData ? formData.utm_campaign : null) ?? null,
       })
       .select('id')
       .single();
@@ -186,21 +194,28 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
 
   try {
     const { onCandidateSignedUp, notifyCrmTalentSignedUp } = await import('./automation.service.js');
-    if (!application) await onCandidateSignedUp(userId, email, profileData.phone ?? null);
+    if (!applicationLeadId && platformAccess) await onCandidateSignedUp(userId, email, profileData.phone ?? null);
     // Always tell SquadHire CRM — landing-page signups often have no
     // lead_submission, so onCandidateSignedUp is a no-op for the kanban card.
-    if (!application) await notifyCrmTalentSignedUp({
+    if (!applicationLeadId && platformAccess) await notifyCrmTalentSignedUp({
       name: full_name,
       email,
       phone: profileData.phone ?? null,
       talentUserId: userId,
     });
-    if (application && applicationLeadId) {
+    if (!applicationLeadId && !platformAccess) {
+      const { deliverCrmSystemEvent } = await import('../lib/crm-system-event.js');
+      await deliverCrmSystemEvent({
+        audience: 'talent', event: 'talent_application_received', name: full_name,
+        phone: profileData.phone!, data: { program: 'UpSquad Partner Program' }, bodyParams: [],
+      });
+    }
+    if (applicationLeadId) {
       const { onLeadReceived, onLeadStatusChanged, notifyCrmPipelineStageChanged } = await import('./automation.service.js');
       if (intent!.partner) {
         try {
-          await onLeadReceived(applicationLeadId, application.form_type, {
-            name: application.name, email: application.email, phone: application.phone,
+          await onLeadReceived(applicationLeadId, signupFormType!, {
+            name: full_name, email, phone: profileData.phone!,
           });
         } catch (e) { console.error('[signup] partner lead message failed:', e); }
         try {
@@ -222,7 +237,7 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
     console.error('[automation] onCandidateSignedUp failed:', e);
   }
 
-  if (application && intent!.jobs) {
+  if (intent.jobs) {
     const { error: stageError } = await supabaseAdmin.from('talent_users')
       .update({ jobs_pipeline_stage: 'application_approved' }).eq('id', userId);
     if (stageError) console.error('[signup] failed to record jobs approval stage:', stageError);
@@ -239,8 +254,8 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
     console.error('[shcrm-identity-names] talent signup sync failed:', e);
   }
 
-  // Backfill existing cards matching this newly signed-up talent (fire-and-forget)
-  try {
+  // Pending Partner-only applicants do not receive platform opportunities yet.
+  if (platformAccess) try {
     const { backfillCardsForTalent } = await import('./card-backfill.service.js');
     backfillCardsForTalent(userId).catch((e) => console.error('[card-backfill] talent signup backfill failed', e));
   } catch (e) {
@@ -248,14 +263,15 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
   }
 
   return {
-    message: 'Account created successfully. Please sign in to continue.',
-    ...(application ? {
-      auto_approved: intent!.jobs,
-      approved_message: intent!.jobs
-        ? 'Your jobs account is approved. Complete training and your profile to get started.'
-        : 'Your Partner Program application is pending review. You can start training now.',
-      redirect_url: '/login/talent',
-    } : {}),
+    platform_access: platformAccess,
+    message: platformAccess
+      ? 'Account created successfully. Please sign in to continue.'
+      : 'We have received your Partner Program application. Our team will review it and contact you on WhatsApp.',
+    auto_approved: platformAccess,
+    approved_message: platformAccess
+      ? 'Your account is ready. Complete your profile to get started.'
+      : 'We have received your Partner Program application. Our team will review it and contact you on WhatsApp.',
+    ...(platformAccess ? { redirect_url: '/login/talent' } : {}),
   };
 }
 
@@ -550,6 +566,7 @@ export async function login(input: LoginInput) {
   }
 
   const role = roleFromAuthUser(data.user);
+  if (role === 'talent') await assertTalentPlatformAccess(data.user.id);
 
   return {
     access_token: data.session.access_token,
@@ -585,6 +602,7 @@ export async function verifyTalentCredentials(input: { email: string; password: 
     password: input.password,
   });
   if (authError || !authData.user) return { valid: false };
+  await assertTalentPlatformAccess(authData.user.id);
 
   const { data: talent, error: talentError } = await supabaseAdmin
     .from('talent_users')
@@ -607,11 +625,12 @@ export async function refreshToken(refresh_token: string) {
   // Use anon client for session refresh
   const { data, error } = await supabaseAnon.auth.refreshSession({ refresh_token });
 
-  if (error || !data.session) {
+  if (error || !data.session || !data.user) {
     throw new AppError(401, 'Invalid or expired refresh token');
   }
 
   const role = roleFromAuthUser(data.user);
+  if (role === 'talent') await assertTalentPlatformAccess(data.user.id);
 
   return {
     access_token: data.session.access_token,
@@ -651,6 +670,7 @@ export async function mintTalentAppSession(emailRaw: string) {
     .maybeSingle();
   if (talentErr) throw new AppError(500, talentErr.message);
   if (!talentRow) throw new AppError(404, 'No SquadHire talent account for this email.');
+  await assertTalentPlatformAccess(authId);
 
   const { data: linkData, error: linkError } =
     await supabaseAdmin.auth.admin.generateLink({ type: 'magiclink', email });
