@@ -83,15 +83,16 @@ interface ResolvedAccount {
   business: string | null;
 }
 
-// Resolve a phone number to a single account. Business is checked first; a
-// number registered to both (rare) resets the business account. Returns null
+// Resolve a phone number to a single account. An explicit role lets callers
+// select talent when a number is shared; legacy callers still check business
+// first. Returns null
 // when nothing active matches — the caller collapses that into a generic
 // "not found" so the endpoint can't be used to enumerate accounts.
-async function resolveByPhone(phone: string): Promise<ResolvedAccount | null> {
+async function resolveByPhone(phone: string, role?: ResetRole): Promise<ResolvedAccount | null> {
   const last10 = phoneMatchSuffix(phone);
   if (!last10 || last10.length < 10) return null;
 
-  const biz = await findBusinessUser({ phone }, { requireActive: true });
+  const biz = role === 'talent' ? null : await findBusinessUser({ phone }, { requireActive: true });
   if (biz) {
     return {
       role: 'business',
@@ -104,6 +105,7 @@ async function resolveByPhone(phone: string): Promise<ResolvedAccount | null> {
   // talent_users.phone has no normalized column, so narrow by the last 4 digits
   // (a safe LIKE suffix) then confirm the full trailing-10 match in JS — this
   // stays correct even if the stored value carries a country code or separators.
+  if (role === 'business') return null;
   const last4 = last10.slice(-4);
   const { data: rows, error } = await supabaseAdmin
     .from('talent_users')
@@ -126,8 +128,9 @@ async function resolveByPhone(phone: string): Promise<ResolvedAccount | null> {
 
 export async function lookupAccountByPhone(
   phone: string,
+  role?: ResetRole,
 ): Promise<PasswordResetLookupResponse> {
-  const account = await resolveByPhone(phone);
+  const account = await resolveByPhone(phone, role);
   if (!account) return { found: false };
 
   return {

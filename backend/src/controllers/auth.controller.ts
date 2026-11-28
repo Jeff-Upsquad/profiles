@@ -166,7 +166,7 @@ export async function resetPassword(req: Request, res: Response, next: NextFunct
 
 export async function passwordResetLookup(req: Request, res: Response, next: NextFunction) {
   try {
-    const result = await passwordResetService.lookupAccountByPhone(req.body.phone);
+    const result = await passwordResetService.lookupAccountByPhone(req.body.phone, req.body.role);
     res.json(result);
   } catch (err) {
     next(err);

@@ -44,7 +44,7 @@ class PasswordResetService {
   Future<PasswordResetLookup> lookup(String phone) async {
     final response = await _client.dio.post(
       '/auth/password-reset/lookup',
-      data: {'phone': phone},
+      data: {'phone': phone, 'role': 'talent'},
     );
     return PasswordResetLookup.fromJson(response.data as Map<String, dynamic>);
   }

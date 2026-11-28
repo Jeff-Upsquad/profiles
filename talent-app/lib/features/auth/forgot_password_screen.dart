@@ -126,8 +126,15 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       _loading = true;
     });
     try {
-      await ref.read(passwordResetServiceProvider).sendTempPassword(ticket);
+      final delivered = await ref.read(passwordResetServiceProvider).sendTempPassword(ticket);
       if (mounted) {
+        if (!delivered) {
+          setState(() {
+            _loading = false;
+            _error = 'WhatsApp delivery failed. Please try sending again.';
+          });
+          return;
+        }
         setState(() {
           _loading = false;
           _step = _ResetStep.code;

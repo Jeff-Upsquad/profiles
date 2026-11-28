@@ -24,12 +24,13 @@ interface ResetSession {
   user: { id: string; email: string; role: 'talent' | 'business' };
 }
 
-export default function ForgotPassword() {
+export default function ForgotPassword({ initialRole = 'talent' }: { initialRole?: 'talent' | 'business' }) {
   const { applyResetSession } = useAuth();
 
   const [step, setStep] = useState<Step>('phone');
   const [countryCode, setCountryCode] = useState('+91');
   const [phone, setPhone] = useState('+91');
+  const [role, setRole] = useState<'talent' | 'business'>(initialRole);
   const [loading, setLoading] = useState(false);
 
   const [lookup, setLookup] = useState<LookupResult | null>(null);
@@ -53,7 +54,7 @@ export default function ForgotPassword() {
     if (!nationalDigits.trim()) return;
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/password-reset/lookup', { phone });
+      const { data } = await api.post('/auth/password-reset/lookup', { phone, role });
       if (!data.found) {
         toast.error("We couldn't find an account with that WhatsApp number.");
         return;
@@ -76,7 +77,11 @@ export default function ForgotPassword() {
     if (!lookup) return;
     setLoading(true);
     try {
-      await api.post('/auth/password-reset/send', { reset_ticket: lookup.reset_ticket });
+      const { data } = await api.post('/auth/password-reset/send', { reset_ticket: lookup.reset_ticket });
+      if (!data.delivered) {
+        toast.error('WhatsApp delivery failed. Please try sending again.');
+        return;
+      }
       toast.success('Temporary password sent to your WhatsApp.');
       setStep('code');
     } catch (err: any) {
@@ -198,6 +203,19 @@ export default function ForgotPassword() {
       {/* Step 1 — phone */}
       {step === 'phone' && (
         <form onSubmit={handleLookup} className="stagger-2 mt-7 space-y-4">
+          <div>
+            <label className="font-ui mb-1.5 block text-[13px] font-medium text-cu-700">
+              Account type
+            </label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as 'talent' | 'business')}
+              className="input-v5 w-full"
+            >
+              <option value="talent">Talent</option>
+              <option value="business">Business</option>
+            </select>
+          </div>
           <div>
             <label className="font-ui mb-1.5 block text-[13px] font-medium text-cu-700">
               WhatsApp number

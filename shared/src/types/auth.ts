@@ -58,6 +58,7 @@ export interface AuthUser {
 
 export interface PasswordResetLookupPayload {
   phone: string;
+  role?: 'talent' | 'business';
 }
 
 export interface PasswordResetLookupResponse {

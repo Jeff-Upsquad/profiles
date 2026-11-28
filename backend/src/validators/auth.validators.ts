@@ -96,6 +96,7 @@ export const changePasswordSchema = z.object({
 // Self-serve WhatsApp password reset (phone → temp password).
 export const passwordResetLookupSchema = z.object({
   phone: z.string().min(6, 'Enter your registered WhatsApp number'),
+  role: z.enum(['talent', 'business']).optional(),
 });
 
 export const passwordResetSendSchema = z.object({

@@ -178,7 +178,7 @@ export default function LoginBusiness() {
             className="input-v5"
           />
           <Link
-            href="/forgot-password"
+            href="/forgot-password?role=business"
             className="font-ui mt-2 inline-block text-xs font-medium text-cu-500 underline underline-offset-4 hover:text-cu-900"
           >
             Forgot password?
