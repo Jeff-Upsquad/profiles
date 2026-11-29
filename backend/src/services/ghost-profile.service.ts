@@ -95,12 +95,55 @@ export async function isGhostCategory(categoryId: string): Promise<boolean> {
   return categoryId === ids.ghost;
 }
 
+const STATUS_PRIORITY: Record<string, number> = {
+  approved: 0,
+  pending_review: 1,
+  changes_requested: 2,
+  draft: 3,
+  rejected: 4,
+  inactive: 5,
+};
+
+interface SourceProfile {
+  id: string;
+  status: string;
+  is_active?: boolean | null;
+}
+
+/**
+ * The status a source profile presents to the outside world.
+ *
+ * An admin pause flips `is_active` only and leaves `status` at 'approved',
+ * so reading status alone would keep a paused source looking live — and the
+ * ghost it feeds would keep looking approved. Treat a paused source as
+ * inactive before combining.
+ */
+export function effectiveStatus(profile: SourceProfile): string {
+  if (profile.is_active === false) return 'inactive';
+  return profile.status in STATUS_PRIORITY ? profile.status : 'draft';
+}
+
+/** The ghost is only as good as its weaker source profile. */
+export function combinedStatus(designer: SourceProfile, editor: SourceProfile): string {
+  const worst = Math.max(
+    STATUS_PRIORITY[effectiveStatus(designer)],
+    STATUS_PRIORITY[effectiveStatus(editor)],
+  );
+  return Object.entries(STATUS_PRIORITY).find(([, rank]) => rank === worst)?.[0] ?? 'draft';
+}
+
+/** The ghost is visible only while both sources are visible. */
+export function combinedIsActive(designer: SourceProfile, editor: SourceProfile): boolean {
+  return designer.is_active !== false && editor.is_active !== false;
+}
+
 /**
  * Reconcile the ghost row for a single talent based on whether they
  * currently have non-deleted Designer and Video Editor profiles.
  *
- * - Both source profiles exist → upsert ghost (status mirrors source
- *   statuses: 'approved' iff both are approved, else 'draft').
+ * - Both source profiles exist → upsert ghost. Its status mirrors the
+ *   weaker source status (paused sources count as 'inactive'), and its
+ *   is_active mirrors whether both sources are active.
  * - Either source missing → hard-delete the ghost row (ghosts have no
  *   value as soft-deleted artifacts).
  *
@@ -115,7 +158,7 @@ export async function syncGhostForTalent(talentUserId: string): Promise<void> {
   try {
     const { data: profiles, error } = await supabaseAdmin
       .from('talent_profiles')
-      .select('id, category_id, status, is_ghost')
+      .select('id, category_id, status, is_active, is_ghost')
       .eq('talent_user_id', talentUserId)
       .is('deleted_at', null)
       .in('category_id', [ids.designer, ids.editor, ids.ghost]);
@@ -137,19 +180,8 @@ export async function syncGhostForTalent(talentUserId: string): Promise<void> {
     );
 
     if (designer && editor) {
-      const STATUS_PRIORITY: Record<string, number> = {
-        approved: 0,
-        pending_review: 1,
-        changes_requested: 2,
-        draft: 3,
-        rejected: 4,
-        inactive: 5,
-      };
-      const dPri = STATUS_PRIORITY[(designer as any).status] ?? STATUS_PRIORITY.draft;
-      const ePri = STATUS_PRIORITY[(editor as any).status] ?? STATUS_PRIORITY.draft;
-      const worst = Math.max(dPri, ePri);
-      const computedStatus =
-        Object.entries(STATUS_PRIORITY).find(([, v]) => v === worst)?.[0] ?? 'draft';
+      const computedStatus = combinedStatus(designer as SourceProfile, editor as SourceProfile);
+      const computedActive = combinedIsActive(designer as SourceProfile, editor as SourceProfile);
 
       if (existingGhost) {
         const { error: updateErr } = await supabaseAdmin
@@ -158,7 +190,7 @@ export async function syncGhostForTalent(talentUserId: string): Promise<void> {
             source_designer_profile_id: (designer as any).id,
             source_editor_profile_id: (editor as any).id,
             status: computedStatus,
-            is_active: true,
+            is_active: computedActive,
           })
           .eq('id', (existingGhost as any).id);
         if (updateErr) console.error('[ghost-profile] update failed', updateErr);
@@ -170,7 +202,7 @@ export async function syncGhostForTalent(talentUserId: string): Promise<void> {
             category_id: ids.ghost,
             status: computedStatus,
             is_ghost: true,
-            is_active: true,
+            is_active: computedActive,
             source_designer_profile_id: (designer as any).id,
             source_editor_profile_id: (editor as any).id,
             field_data: {},

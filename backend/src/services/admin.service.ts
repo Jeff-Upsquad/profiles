@@ -1666,7 +1666,9 @@ export async function setProfileActive(
 
   if (error || !data) throw new AppError(500, 'Failed to update profile');
 
-  if (current.status !== data.status && (await isGhostSourceCategory(current.category_id))) {
+  // Pause/resume flips is_active (and sometimes status), and the ghost
+  // mirrors both — so sync on every pause/resume, not just status changes.
+  if (await isGhostSourceCategory(current.category_id)) {
     await syncGhostForTalent(current.talent_user_id);
   }
 
@@ -1952,6 +1954,13 @@ export async function restoreProfile(profileId: string, replaceProfileId?: strin
     .single();
 
   if (error) throw new AppError(400, error.message);
+
+  // Restoring a Designer or Video Editor profile may re-form the combined
+  // ghost if the talent now has both again.
+  if (await isGhostSourceCategory((archived as any).category_id)) {
+    await syncGhostForTalent((archived as any).talent_user_id);
+  }
+
   return data;
 }
 
@@ -2091,6 +2100,12 @@ export async function adminSoftDeleteProfile(profileId: string) {
     .single();
 
   if (error || !data) throw new AppError(404, 'Profile not found or already deleted');
+
+  // Archiving a Designer or Video Editor profile voids the combined ghost.
+  if (await isGhostSourceCategory((data as any).category_id)) {
+    await syncGhostForTalent((data as any).talent_user_id);
+  }
+
   return { message: 'Profile moved to recycle bin' };
 }
 
