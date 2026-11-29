@@ -217,15 +217,19 @@ export default function TalentProfileView({
         is_active: vars.isActive,
         ...(!vars.isActive ? { reason: vars.reason, send_notification: vars.send_notification } : {}),
       });
-      return data as { delivery?: { notification_sent: boolean } };
+      return data as { delivery?: { notification_sent: boolean; whatsapp_sent: boolean } };
     },
     onSuccess: (data, vars) => {
       queryClient.invalidateQueries({ queryKey: ['talent-profile', profileId] });
       queryClient.invalidateQueries({ queryKey: ['talent-profiles'] });
       setPauseModalOpen(false);
       setPauseReason('');
+      if (!vars.isActive && !data.delivery?.whatsapp_sent) {
+        toast.error('Profile paused, but the WhatsApp message was not sent. Check the CRM template mapping.');
+        return;
+      }
       if (vars.send_notification !== false && !data.delivery?.notification_sent) {
-        toast.error(vars.isActive ? 'Profile resumed, but notification delivery did not complete' : 'Profile paused, but notification delivery did not complete');
+        toast.error(vars.isActive ? 'Profile resumed, but notification delivery did not complete' : 'Profile paused, but app notification delivery did not complete');
         return;
       }
       toast.success(vars.isActive ? 'Profile visible to public' : 'Profile hidden from public');

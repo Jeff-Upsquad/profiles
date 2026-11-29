@@ -1670,10 +1670,10 @@ export async function setProfileActive(
     await syncGhostForTalent(current.talent_user_id);
   }
 
-  const delivery = { notification_sent: false };
+  const delivery = { notification_sent: false, whatsapp_sent: false };
+  const categoryLabel = (current.category as { name?: string } | null | undefined)?.name;
+  const profileLabel = categoryLabel ? `Your ${categoryLabel} profile` : 'Your profile';
   if (input.send_notification !== false) {
-    const categoryLabel = (current.category as { name?: string } | null | undefined)?.name;
-    const profileLabel = categoryLabel ? `Your ${categoryLabel} profile` : 'Your profile';
     if (isActive) {
       delivery.notification_sent = await sendTalentSystemNotification(current.talent_user_id, {
         system_type: 'profile_resumed',
@@ -1686,6 +1686,23 @@ export async function setProfileActive(
         system_type: 'profile_paused',
         title: `${profileLabel} has been paused`,
         body: `${profileLabel} has been paused${reason ? `. Reason: ${reason}` : ''}. It is hidden from public search until it is resumed.`,
+      });
+    }
+  }
+
+  if (!isActive) {
+    const { data: talent } = await supabaseAdmin
+      .from('talent_users')
+      .select('full_name, phone')
+      .eq('id', current.talent_user_id)
+      .maybeSingle();
+    if (talent?.phone) {
+      delivery.whatsapp_sent = await deliverCrmSystemEvent({
+        audience: 'talent',
+        event: 'talent_profile_paused',
+        name: talent.full_name ?? null,
+        phone: talent.phone,
+        data: { category: categoryLabel ?? 'job', reason: input.reason?.trim() ?? '' },
       });
     }
   }
