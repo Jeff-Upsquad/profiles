@@ -1697,12 +1697,13 @@ export async function setProfileActive(
       .eq('id', current.talent_user_id)
       .maybeSingle();
     if (talent?.phone) {
+      const homepageUrl = (process.env.PUBLIC_FORMS_BASE_URL || 'https://squadhire.upsquadconnect.com').trim().replace(/\/+$/, '');
       delivery.whatsapp_sent = await deliverCrmSystemEvent({
         audience: 'talent',
         event: 'talent_profile_paused',
         name: talent.full_name ?? null,
         phone: talent.phone,
-        data: { category: categoryLabel ?? 'job', reason: input.reason?.trim() ?? '' },
+        data: { category: categoryLabel ?? 'job', reason: input.reason?.trim() ?? '', homepage_url: homepageUrl },
       });
     }
   }
