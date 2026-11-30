@@ -12,6 +12,7 @@ import { useStageLabels } from '@/hooks/useStageLabels';
 import { cleanPhoneForLink, formatIndianPhone } from '@/lib/phone';
 import { crmLookupUrl } from '@/lib/crmUrl';
 import TalentJourneyPanel from './TalentJourneyPanel';
+import ApplicationsLane from './ApplicationsLane';
 import CrmChatDrawer from './CrmChatDrawer';
 import RejectDialog from './RejectDialog';
 import Modal from '@/components/ui/Modal';
@@ -496,7 +497,7 @@ export default function OnboardingHub({
           <h1 className="text-2xl font-bold text-gray-900">{cancelledOnly ? 'Cancelled Applicants' : rejectedOnly ? 'Rejected / Disqualified' : track === 'partner' ? 'Partner Program Onboarding' : 'Jobs Onboarding'}</h1>
           <p className="mt-1 text-sm text-gray-500">
             {cancelledOnly
-              ? 'Applicants who stopped responding or said they are not interested. Each tab shows one program; its scheduled follow-ups stop until that application is restored.'
+              ? 'Applicants who stopped responding, said they are not interested, or never completed a sign-up. Each tab shows one program; scheduled follow-ups stay stopped until an application is restored.'
               : rejectedOnly
               ? 'Review rejection reasons, open the full talent journey, and restore applications to the start of onboarding.'
               : <>Every sign-up and how far they&apos;ve got — course, basic profile, job profile, portfolio —
@@ -621,6 +622,12 @@ export default function OnboardingHub({
         </div>
       </div>
       )}
+
+      {/*
+        Applications (pre-account form submissions) are NOT shown here — they
+        live under Exceptions → Cancelled Applicants. Only talents that have an
+        account appear in the onboarding funnel below.
+      */}
 
       {/* Talent board — Live candidates grouped by CRM talent-board stage */}
       {!sectionOnly && stage === 'final_checks' && (
@@ -1057,6 +1064,22 @@ export default function OnboardingHub({
           </>
         )}
       </div>
+
+      {/* Exceptions — applications that never became a talent account. The
+          pre-account queue (New → Shortlisted) lives here now, alongside the
+          archived / no-response applications and the deleted ones. */}
+      {sectionOnly && (
+        <>
+          {!rejectedOnly && (
+            <ApplicationsLane track={track} category={category} kind="active" />
+          )}
+          <ApplicationsLane
+            track={track}
+            category={category}
+            kind={rejectedOnly ? 'rejected' : 'cancelled'}
+          />
+        </>
+      )}
 
       <TalentJourneyPanel
         track={track}

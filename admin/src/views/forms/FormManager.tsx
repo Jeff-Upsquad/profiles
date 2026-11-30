@@ -74,15 +74,6 @@ export default function FormManager() {
             or off, and copy shareable links for your Meta ad campaigns.
           </p>
         </div>
-        <Link
-          href="/forms/interview-questions"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50"
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-          </svg>
-          Interview Questions
-        </Link>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

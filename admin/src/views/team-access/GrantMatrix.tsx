@@ -8,11 +8,7 @@ import {
   type StaffSummary,
   type StaffGrant,
 } from '@/hooks/useTeamAccess';
-import {
-  CANDIDATE_CATEGORIES,
-  CANDIDATE_SECTIONS,
-  type ModulePermission,
-} from '../../../../shared/src/types/access';
+import type { ModulePermission } from '../../../../shared/src/types/access';
 
 const TIERS: { value: '' | ModulePermission; label: string }[] = [
   { value: '', label: 'No access' },
@@ -21,10 +17,6 @@ const TIERS: { value: '' | ModulePermission; label: string }[] = [
   { value: 'full', label: 'Full' },
   { value: 'admin', label: 'Admin' },
 ];
-
-function toggle(list: string[], value: string): string[] {
-  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
-}
 
 export default function GrantMatrix({
   staff,
@@ -41,15 +33,6 @@ export default function GrantMatrix({
     for (const g of staff.grants ?? []) init[g.module_slug] = g.permission;
     return init;
   });
-
-  // Candidates intra-module scope. Empty array = "all" on that dimension.
-  const candidatesGrant = (staff.grants ?? []).find((g) => g.module_slug === 'candidates');
-  const [candCategories, setCandCategories] = useState<string[]>(
-    () => candidatesGrant?.scope?.categories ?? [],
-  );
-  const [candSections, setCandSections] = useState<string[]>(
-    () => candidatesGrant?.scope?.sections ?? [],
-  );
 
   const grouped = useMemo(() => {
     const out: { section: string; items: typeof modules }[] = [];
@@ -70,17 +53,7 @@ export default function GrantMatrix({
     const grants: StaffGrant[] = Object.entries(selection)
       .filter(([, v]) => v)
       .map(([module_slug, permission]) => {
-        const g: StaffGrant = { module_slug, permission: permission as ModulePermission };
-        if (module_slug === 'candidates') {
-          const hasScope = candCategories.length > 0 || candSections.length > 0;
-          g.scope = hasScope
-            ? {
-                ...(candCategories.length ? { categories: candCategories } : {}),
-                ...(candSections.length ? { sections: candSections } : {}),
-              }
-            : null;
-        }
-        return g;
+        return { module_slug, permission: permission as ModulePermission };
       });
     saveMutation.mutate({ id: staff.id, grants }, { onSuccess: onClose });
   }
@@ -133,26 +106,6 @@ export default function GrantMatrix({
                       ))}
                     </select>
                   </div>
-
-                  {/* Candidates: per-category + per-section sub-scope */}
-                  {m.slug === 'candidates' && selection['candidates'] && (
-                    <div className="space-y-3 border-t border-dashed border-gray-200 bg-gray-50 px-4 py-3">
-                      <ScopePicker
-                        label="Categories"
-                        hint="Leave all unchecked = every category"
-                        options={CANDIDATE_CATEGORIES}
-                        selected={candCategories}
-                        onToggle={(v) => setCandCategories((prev) => toggle(prev, v))}
-                      />
-                      <ScopePicker
-                        label="Sections"
-                        hint="Leave all unchecked = every section"
-                        options={CANDIDATE_SECTIONS}
-                        selected={candSections}
-                        onToggle={(v) => setCandSections((prev) => toggle(prev, v))}
-                      />
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
@@ -170,49 +123,6 @@ export default function GrantMatrix({
             Save access
           </Button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function ScopePicker({
-  label,
-  hint,
-  options,
-  selected,
-  onToggle,
-}: {
-  label: string;
-  hint: string;
-  options: readonly { value: string; label: string }[];
-  selected: string[];
-  onToggle: (value: string) => void;
-}) {
-  return (
-    <div>
-      <div className="mb-1 flex items-baseline gap-2">
-        <span className="text-xs font-semibold text-gray-600">{label}</span>
-        <span className="text-[11px] text-gray-400">{hint}</span>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {options.map((opt) => {
-          const checked = selected.includes(opt.value);
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onToggle(opt.value)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                checked
-                  ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-                  : 'border-gray-300 bg-white text-gray-500 hover:bg-gray-100'
-              }`}
-            >
-              {checked ? '✓ ' : ''}
-              {opt.label}
-            </button>
-          );
-        })}
       </div>
     </div>
   );

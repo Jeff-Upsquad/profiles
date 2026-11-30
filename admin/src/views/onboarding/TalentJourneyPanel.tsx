@@ -13,6 +13,7 @@ import RequestChangesDialog from '@/views/profiles/RequestChangesDialog';
 import RejectDialog from './RejectDialog';
 import NotesSection from '@/views/leads/NotesSection';
 import CandidateActivityPanel from '@/views/leads/CandidateActivityPanel';
+import LeadSidePanel from '@/views/leads/LeadSidePanel';
 import { useStageLabels } from '@/hooks/useStageLabels';
 import { cleanPhoneForLink, formatIndianPhone } from '@/lib/phone';
 import { formatDate } from '@/lib/formatDate';
@@ -421,6 +422,7 @@ export default function TalentJourneyPanel({
   const [showBasic, setShowBasic] = useState(false);
   const [showApplication, setShowApplication] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [leadOpen, setLeadOpen] = useState(false);
   const [changesProfileId, setChangesProfileId] = useState<string | null>(null);
   const [basicChangesOpen, setBasicChangesOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -743,8 +745,8 @@ export default function TalentJourneyPanel({
                     Full profile
                   </ActionButton>
                   {data?.lead && (
-                    <ActionButton href={`/leads?form_type=${encodeURIComponent(data.lead.form_type)}&selected=${data.lead.id}`} title="Candidate record">
-                      Candidate
+                    <ActionButton onClick={() => setLeadOpen(true)} title="Original application record">
+                      Application
                     </ActionButton>
                   )}
                   <ActionButton onClick={() => setActivityOpen(true)} title="Activity timeline">
@@ -1357,6 +1359,15 @@ export default function TalentJourneyPanel({
       {activityOpen && u && (
         <CandidateActivityPanel talentUserId={u.id} title={u.full_name} onClose={() => setActivityOpen(false)} />
       )}
+      <LeadSidePanel
+        leadId={leadOpen && data?.lead ? data.lead.id : null}
+        onClose={() => setLeadOpen(false)}
+        onNavigate={() => {}}
+        hasPrev={false}
+        hasNext={false}
+        currentIndex={null}
+        totalCount={1}
+      />
       {changesProfileId && data && (
         <RequestChangesDialog
           isOpen

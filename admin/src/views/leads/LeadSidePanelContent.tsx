@@ -10,7 +10,6 @@ import ProfileTypeTabs from './ProfileTypeTabs';
 import NotesSection from './NotesSection';
 import TalentOnboardingSection from './TalentOnboardingSection';
 import OnboardingProgress from './OnboardingProgress';
-import InterviewInvitationSection from '@/views/interview/InterviewInvitationSection';
 import Link from 'next/link';
 import { formatIndianPhone, cleanPhoneForLink } from '@/lib/phone';
 import { formatDate } from '@/lib/formatDate';
@@ -135,7 +134,7 @@ export default function LeadSidePanelContent({
       await api.delete(`/admin/leads/${leadId}`);
     },
     onSuccess: () => {
-      toast.success('Candidate moved to recycle bin');
+      toast.success('Application moved to the recycle bin');
       refreshLists();
       onClose?.();
     },
@@ -149,7 +148,7 @@ export default function LeadSidePanelContent({
       await api.patch(`/admin/leads/${leadId}/restore`);
     },
     onSuccess: () => {
-      toast.success('Candidate restored');
+      toast.success('Application restored');
       refreshLists();
     },
     onError: (err: any) => {
@@ -162,7 +161,7 @@ export default function LeadSidePanelContent({
       await api.delete(`/admin/leads/${leadId}/permanent`);
     },
     onSuccess: () => {
-      toast.success('Candidate permanently deleted');
+      toast.success('Application permanently deleted');
       refreshLists();
       onClose?.();
     },
@@ -172,7 +171,7 @@ export default function LeadSidePanelContent({
   });
 
   const handleDelete = () => {
-    if (window.confirm('Move this candidate to the recycle bin? You can restore them later.')) {
+    if (window.confirm('Move this application to the recycle bin? You can restore it later.')) {
       deleteMutation.mutate();
     }
   };
@@ -182,7 +181,7 @@ export default function LeadSidePanelContent({
   const handlePermanentDelete = () => {
     if (
       window.confirm(
-        'Permanently delete this candidate and all related data (notes, interview invitations)? This cannot be undone.'
+        'Permanently delete this application and all related data (notes)? This cannot be undone.'
       )
     ) {
       permanentDeleteMutation.mutate();
@@ -390,14 +389,6 @@ export default function LeadSidePanelContent({
         </Section>
       )}
 
-      {/* Interview — reuse existing component */}
-      <InterviewInvitationSection
-        leadId={lead.id}
-        leadName={lead.name}
-        leadPhone={lead.phone}
-        formType={lead.form_type}
-      />
-
       {/* UTM */}
       {(lead.utm_source || lead.utm_medium || lead.utm_campaign) && (
         <Section title="Campaign Tracking">
@@ -464,8 +455,8 @@ export default function LeadSidePanelContent({
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-gray-600">
-              Move this candidate to the recycle bin. They can be restored later
-              from the Deleted tab.
+              Move this application to the recycle bin. It can be restored later
+              from Exceptions → Cancelled applicants.
             </p>
             <button
               onClick={handleDelete}

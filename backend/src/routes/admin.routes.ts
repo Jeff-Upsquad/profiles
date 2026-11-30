@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import * as adminController from '../controllers/admin.controller.js';
+import * as applicationHubController from '../controllers/application-hub.controller.js';
 import * as leadController from '../controllers/lead.controller.js';
 import * as subscriptionController from '../controllers/subscription.controller.js';
 import * as requestCardsController from '../controllers/request-cards.controller.js';
 import * as formConfigController from '../controllers/form-config.controller.js';
-import * as interviewController from '../controllers/interview.controller.js';
 import * as talentAccessController from '../controllers/talent-access.controller.js';
 import * as trainingController from '../controllers/training.controller.js';
 import * as webinarsController from '../controllers/webinars.controller.js';
@@ -12,7 +12,6 @@ import * as squadBotController from '../controllers/squad-bot.controller.js';
 import * as knowledgeController from '../controllers/knowledge.controller.js';
 import * as howItWorksController from '../controllers/how-it-works.controller.js';
 import * as accessRequestsController from '../controllers/access-requests.controller.js';
-import * as savedFilterController from '../controllers/saved-filter.controller.js';
 import * as notificationsController from '../controllers/notifications.controller.js';
 import * as appInstallController from '../controllers/app-install.controller.js';
 import * as staffAdminController from '../controllers/staff-admin.controller.js';
@@ -22,7 +21,6 @@ import {
   requireAdminOrStaff,
   enforceModuleAccess,
 } from '../middleware/module-access.middleware.js';
-import { enforceCandidateScope } from '../middleware/candidate-scope.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import {
   createCategorySchema,
@@ -79,11 +77,6 @@ import {
   previewFiltersSchema,
 } from '../validators/notifications.validators.js';
 import {
-  createInterviewQuestionSchema,
-  updateInterviewQuestionSchema,
-  reorderInterviewQuestionsSchema,
-} from '../validators/interview.validators.js';
-import {
   createGrantSchema,
   updateGrantSchema,
   extendGrantSchema,
@@ -120,9 +113,7 @@ const router = Router();
 
 // Authenticate as a full admin OR a staff user, then gate every request by the
 // staff user's per-module grants. Full admins bypass the access middlewares.
-// enforceCandidateScope adds the Candidates module's intra-module (category +
-// section) gate on top of the module-level tier check.
-router.use(requireAdminOrStaff, enforceModuleAccess, enforceCandidateScope);
+router.use(requireAdminOrStaff, enforceModuleAccess);
 
 // ---------------------------------------------------------------------------
 // Dashboard
@@ -226,6 +217,9 @@ router.get('/user-approvals/pipeline-stats', adminController.getPipelineStageSta
 // Onboarding hub — the combined Sign-ups + journey + CRM talent-pipeline view.
 router.get('/user-approvals/hub', adminController.getOnboardingHub);
 router.get('/user-approvals/hub/stats', adminController.getOnboardingHubStats);
+// Applications lane — pre-account form submissions (absorbed from Candidates).
+router.get('/user-approvals/applications', applicationHubController.listApplications);
+router.get('/user-approvals/applications/stats', applicationHubController.getApplicationStats);
 router.get('/user-approvals/talent-pipelines', adminController.getTalentPipelines);
 router.get('/user-approvals/:userId/journey', adminController.getTalentJourney);
 router.patch('/user-approvals/:userId/talent-stage', adminController.setTalentStage);
@@ -628,11 +622,6 @@ router.get('/leads/onboarding', leadController.getOnboardingLeads);
 // read it, without needing the 'crm-mapping' grant.
 router.get('/leads/stage-labels', adminController.getLeadStageLabels);
 
-// Saved lead-filter presets (per admin user)
-router.get('/lead-filters', savedFilterController.listSavedLeadFilters);
-router.post('/lead-filters', savedFilterController.createSavedLeadFilter);
-router.patch('/lead-filters/:id', savedFilterController.updateSavedLeadFilter);
-router.delete('/lead-filters/:id', savedFilterController.deleteSavedLeadFilter);
 router.get('/leads/:id', leadController.getLead);
 router.patch(
   '/leads/:id/status',
@@ -678,36 +667,9 @@ router.put(
 );
 
 // ---------------------------------------------------------------------------
-// Interview Questions (admin)
-// ---------------------------------------------------------------------------
-
-router.get('/interview-questions', interviewController.listQuestions);
-router.post(
-  '/interview-questions',
-  validate({ body: createInterviewQuestionSchema }),
-  interviewController.createQuestion
-);
-router.patch(
-  '/interview-questions/reorder',
-  validate({ body: reorderInterviewQuestionsSchema }),
-  interviewController.reorderQuestions
-);
-router.patch(
-  '/interview-questions/:id',
-  validate({ body: updateInterviewQuestionSchema }),
-  interviewController.updateQuestion
-);
-router.delete('/interview-questions/:id', interviewController.deleteQuestion);
-
-// ---------------------------------------------------------------------------
-// Per-lead Interview Invitations (admin)
-// ---------------------------------------------------------------------------
-
-router.get('/interview-invitations', interviewController.listInvitations);
-router.patch('/interview-invitations/:id/reviewed', interviewController.setInvitationReviewed);
-router.get('/leads/:leadId/interview-invitation', interviewController.getInvitation);
-router.post('/leads/:leadId/interview-invitation', interviewController.createInvitation);
-
+// Interview Questions + invitations — retired with the Candidates module.
+// The public candidate-facing endpoints stay (in-flight links keep working);
+// there is no admin surface any more.
 // ---------------------------------------------------------------------------
 // Training Program
 // ---------------------------------------------------------------------------

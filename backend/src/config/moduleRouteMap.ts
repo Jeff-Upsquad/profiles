@@ -54,11 +54,10 @@ export const MODULE_ROUTE_RULES: ModuleRule[] = [
   { prefix: '/subscription-cards', module: 'published-cards' },
   { prefix: '/subscription-requests', module: 'published-cards' },
 
-  // Candidates = leads + per-lead notes/interview flow + saved filters
-  { prefix: '/lead-filters', module: 'candidates' },
-  { prefix: '/leads', module: 'candidates' },
-  { prefix: '/interview-questions', module: 'candidates' },
-  { prefix: '/interview-invitations', module: 'candidates' },
+  // Applications (the old Candidates module) live inside the Onboarding hub.
+  // Lead reads/writes are what the Applications drawer uses, so they follow the
+  // approvals grant.
+  { prefix: '/leads', module: 'approvals' },
 
   { prefix: '/forms', module: 'forms' },
   { prefix: '/training', module: 'training' },
