@@ -133,6 +133,8 @@ export interface Profile {
   requested_changes?: RequestedChange[] | null;
   changes_requested_at?: string | null;
   resubmitted_at?: string | null;
+  /** Approved profile edited by the talent — stays live while the update is reviewed. */
+  live_changes_pending?: boolean;
   submitted_at?: string;
   reviewed_at?: string | null;
   created_at: string;

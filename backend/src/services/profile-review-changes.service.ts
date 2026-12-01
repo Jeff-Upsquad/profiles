@@ -202,7 +202,7 @@ export async function requestProfileChanges(
 ) {
   const { data: profile, error: fetchErr } = await supabaseAdmin
     .from('talent_profiles')
-    .select('id, talent_user_id, category_id, status, is_ghost, deleted_at, reviewed_at, changes_requested_at, resubmitted_at, categories(name)')
+    .select('id, talent_user_id, category_id, status, is_ghost, deleted_at, reviewed_at, changes_requested_at, resubmitted_at, live_changes_pending, categories(name)')
     .eq('id', profileId)
     .single();
   if (fetchErr || !profile || profile.deleted_at) throw new AppError(404, 'Profile not found');
@@ -249,6 +249,8 @@ export async function requestProfileChanges(
           changes_requested_at: now,
           changes_requested_by: adminId,
           resubmitted_at: null,
+          // The ask supersedes any unreviewed edit on a live profile.
+          live_changes_pending: false,
           reviewed_by: adminId,
           reviewed_at: profile.status === 'approved' ? null : now,
           rejection_reason: null,

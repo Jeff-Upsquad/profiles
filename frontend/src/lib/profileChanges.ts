@@ -13,6 +13,14 @@ export function hasOpenProfileChanges(profile: Profile): boolean {
   );
 }
 
+/**
+ * The talent edited an approved (live) profile and the update is waiting for
+ * review. Unlike a change request, the profile stays live the whole time.
+ */
+export function hasLiveUpdatesInReview(profile: Profile): boolean {
+  return profile.status === 'approved' && !!profile.live_changes_pending;
+}
+
 export function needsProfileResubmission(profile: Profile): boolean {
   return hasOpenProfileChanges(profile) && !profile.resubmitted_at;
 }

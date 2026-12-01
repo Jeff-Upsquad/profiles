@@ -9,6 +9,11 @@ interface Props {
   requestedAt?: string | null;
   /** Where this banner sits: the edit page links items to on-page anchors, elsewhere it links to /edit. */
   onEditPage?: boolean;
+  /**
+   * Wizard edit page: jump to the step that owns an item instead of using
+   * anchors (the form is split across steps, so anchors no longer exist).
+   */
+  onItemClick?: (change: RequestedChange) => void;
   /** Renders the "Resubmit for review" button (edit page only). */
   onResubmit?: () => void;
   resubmitting?: boolean;
@@ -48,6 +53,7 @@ export default function RequestedChangesBanner({
   changes,
   requestedAt,
   onEditPage = false,
+  onItemClick,
   onResubmit,
   resubmitting,
   resubmitDisabled,
@@ -92,7 +98,9 @@ export default function RequestedChangesBanner({
           </p>
           <ol className="mt-3 space-y-1.5">
             {changes.map((c, i) => {
-              const href = changeHref(profileId, c, onEditPage);
+              const jumpable =
+                !!onItemClick && !c.key.startsWith('basic.') && !c.key.startsWith('identity.');
+              const href = jumpable ? null : changeHref(profileId, c, onEditPage);
               const body = (
                 <>
                   <span className="font-medium text-amber-950">{c.label}</span>
@@ -109,6 +117,14 @@ export default function RequestedChangesBanner({
                     <Link href={href} className="underline-offset-2 hover:underline">
                       {body}
                     </Link>
+                  ) : jumpable ? (
+                    <button
+                      type="button"
+                      onClick={() => onItemClick?.(c)}
+                      className="text-left underline-offset-2 hover:underline"
+                    >
+                      {body}
+                    </button>
                   ) : (
                     <span>{body}</span>
                   )}

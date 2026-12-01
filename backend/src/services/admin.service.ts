@@ -49,7 +49,8 @@ export async function getDashboardStats() {
     supabaseAdmin
       .from('talent_profiles')
       .select('id', { count: 'exact', head: true })
-      .eq('status', 'pending_review'),
+      // Live profiles whose talent edits are waiting for review count too.
+      .or('status.eq.pending_review,live_changes_pending.is.true'),
   ]);
 
   // Group profiles by status
@@ -332,13 +333,19 @@ export async function deleteOption(optionId: string) {
 export type ReviewQueueStatus = 'pending_review' | 'changes_requested';
 
 export async function getReviewQueue(categoryId?: string, status: ReviewQueueStatus = 'pending_review') {
+  // `pending_review` also carries live profiles the talent has edited: they
+  // stay approved/visible while the update is reviewed, marked by
+  // `live_changes_pending`.
   const liveCondition = status === 'pending_review'
     ? 'resubmitted_at.not.is.null'
     : 'resubmitted_at.is.null';
+  const liveEditCondition = status === 'pending_review'
+    ? ',and(status.eq.approved,live_changes_pending.eq.true)'
+    : '';
   let qb = supabaseAdmin
     .from('talent_profiles')
     .select('*, talent_users!inner(full_name, phone), categories!inner(name, slug)')
-    .or(`status.eq.${status},and(status.eq.approved,changes_requested_at.not.is.null,reviewed_at.is.null,${liveCondition})`)
+    .or(`status.eq.${status},and(status.eq.approved,changes_requested_at.not.is.null,reviewed_at.is.null,${liveCondition})${liveEditCondition}`)
     .is('deleted_at', null)
     // Waiting-on-talent sorts by when we asked, so the oldest ask surfaces first.
     .order(status === 'changes_requested' ? 'changes_requested_at' : 'updated_at', { ascending: true });
@@ -404,10 +411,28 @@ export async function getReviewProfile(profileId: string) {
 export async function approveProfile(profileId: string, adminId: string, track?: 'partner' | 'jobs') {
   const { data: current } = await supabaseAdmin
     .from('talent_profiles')
-    .select('status, is_ghost, changes_requested_at, reviewed_at, resubmitted_at')
+    .select('status, is_ghost, changes_requested_at, reviewed_at, resubmitted_at, live_changes_pending')
     .eq('id', profileId)
     .maybeSingle();
   if (current?.is_ghost) throw new AppError(400, GHOST_REVIEW_LOCKED_MESSAGE);
+  if (current?.status === 'approved' && current.live_changes_pending) {
+    // Talent-edited live profile: accepting the update clears the flag and
+    // keeps the profile approved, so it never leaves the marketplace.
+    const { data, error } = await supabaseAdmin
+      .from('talent_profiles')
+      .update({
+        reviewed_by: adminId,
+        reviewed_at: new Date().toISOString(),
+        live_changes_pending: false,
+        previous_field_data: null,
+      })
+      .eq('id', profileId)
+      .eq('status', 'approved')
+      .select()
+      .single();
+    if (error || !data) throw new AppError(400, error?.message ?? 'Failed to accept live profile updates');
+    return data;
+  }
   if (current?.status === 'approved') {
     if (!current.changes_requested_at || current.reviewed_at !== null || !current.resubmitted_at) {
       throw new AppError(400, 'This live profile has no resubmitted changes to review');
@@ -434,6 +459,7 @@ export async function approveProfile(profileId: string, adminId: string, track?:
       previous_field_data: null,
       // Close out any request-changes round; requested_changes stays as history.
       resubmitted_at: null,
+      live_changes_pending: false,
     })
     .eq('id', profileId)
     .eq('status', 'pending_review')

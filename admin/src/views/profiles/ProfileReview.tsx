@@ -40,6 +40,8 @@ interface ReviewProfile {
   changes_requested_at?: string | null;
   resubmitted_at?: string | null;
   reviewed_at?: string | null;
+  /** Approved profile edited by the talent — live, waiting for this review. */
+  live_changes_pending?: boolean;
   changes_whatsapp_sent?: boolean | null;
   created_at: string;
   updated_at: string;
@@ -438,6 +440,15 @@ export default function ProfileReview({ profileId }: { profileId: string }) {
 
   const talentUser = profile.talent_users;
 
+  // Two kinds of live review: the talent edited an approved profile on their
+  // own (live_changes_pending), or they resubmitted after a change request.
+  // Either way the profile stays live and this screen just accepts the update.
+  const liveEditPending = profile.status === 'approved' && !!profile.live_changes_pending;
+  const liveUpdateReview =
+    profile.status === 'approved' &&
+    (liveEditPending ||
+      (!!profile.changes_requested_at && profile.reviewed_at == null && !!profile.resubmitted_at));
+
   const prev = profile.previous_field_data;
   const changedKeys = getChangedKeys(profile.field_data ?? {}, prev);
 
@@ -497,14 +508,14 @@ export default function ProfileReview({ profileId }: { profileId: string }) {
               Reject
             </Button>
           )}
-          {!profile.is_ghost && (profile.status === 'pending_review' || (profile.status === 'approved' && !!profile.changes_requested_at && profile.reviewed_at == null && !!profile.resubmitted_at)) && (
+          {!profile.is_ghost && (profile.status === 'pending_review' || liveUpdateReview) && (
             <Button variant="secondary" disabled={setLevel.isPending || isFetching || isError} onClick={() => setChangesOpen(true)}>
               Request changes
             </Button>
           )}
-          {!profile.is_ghost && (profile.status === 'pending_review' || (profile.status === 'approved' && !!profile.changes_requested_at && profile.reviewed_at == null && !!profile.resubmitted_at)) && (
+          {!profile.is_ghost && (profile.status === 'pending_review' || liveUpdateReview) && (
             <Button loading={approve.isPending} disabled={setLevel.isPending || isFetching || isError} onClick={() => approve.mutate()}>
-              {profile.status === 'approved' ? 'Accept updates' : 'Approve'}
+              {liveUpdateReview ? 'Accept updates' : 'Approve'}
             </Button>
           )}
         </div>

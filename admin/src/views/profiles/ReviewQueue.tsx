@@ -28,6 +28,8 @@ interface ReviewProfile {
   requested_changes?: { key: string; label: string }[] | null;
   changes_requested_at?: string | null;
   resubmitted_at?: string | null;
+  /** Approved profile the talent edited — live, waiting for this review. */
+  live_changes_pending?: boolean;
   changes_whatsapp_sent?: boolean | null;
   // Auto-generated Designer + Editor profile: its status follows the Designer
   // and Video Editor profiles, so it can't be approved from here.
@@ -252,10 +254,11 @@ export default function ReviewQueue() {
                       <span>{profile.talent_users?.full_name ?? 'Unknown'}</span>
                       <TierBadge tier={profile.tier} tierCustom={profile.tier_custom} />
                     </div>
-                    {tab === 'pending_review' && profile.resubmitted_at && (
+                    {tab === 'pending_review' && (profile.resubmitted_at || profile.live_changes_pending) && (
                       <p className="mt-0.5 text-xs text-emerald-700">
                         {profile.status === 'approved' ? 'Live profile · updates submitted ' : 'Resubmitted '}
-                        {timeAgo(profile.resubmitted_at)} after you asked for changes
+                        {timeAgo(profile.resubmitted_at ?? profile.updated_at)}
+                        {profile.changes_requested_at ? ' after you asked for changes' : ''}
                       </p>
                     )}
                   </td>

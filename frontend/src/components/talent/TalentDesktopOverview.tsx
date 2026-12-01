@@ -113,7 +113,10 @@ export default function TalentDesktopOverview({
 
   const ownProfiles = profilesLoaded ? (profiles ?? []).filter((p) => !p.is_ghost) : [];
   const approvedProfiles = ownProfiles.filter((p) => p.status === 'approved').length;
-  const inReview = ownProfiles.filter((p) => p.status === 'pending_review').length;
+  // Live profiles with unreviewed talent edits sit in the review queue too.
+  const inReview = ownProfiles.filter(
+    (p) => p.status === 'pending_review' || (p.status === 'approved' && p.live_changes_pending),
+  ).length;
   const profileParts = [
     approvedProfiles > 0 && `${approvedProfiles} approved`,
     inReview > 0 && `${inReview} in review`,

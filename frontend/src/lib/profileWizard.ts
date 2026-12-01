@@ -17,21 +17,29 @@ export const CATEGORY_STEP: WizardStep = { id: 'category', label: 'Category', sh
 export const REVIEW_STEP: WizardStep = { id: 'review', label: 'Preview & submit', shortLabel: 'Preview' };
 
 /**
- * Steps for the job-profile create flow. Category is always first and review
- * always last. Social Media Creator has its own structured sections and no
+ * Steps for a job profile. Category is always first and review always last —
+ * the edit wizard passes `includeCategory: false` because the category is
+ * already fixed. Social Media Creator has its own structured sections and no
  * languages/portfolio; sales and accountant profiles skip portfolio.
  */
-export function wizardStepsFor(category: Pick<Category, 'slug'> | null): WizardStep[] {
+export function wizardStepsFor(
+  category: Pick<Category, 'slug'> | null,
+  options: { includeCategory?: boolean } = {},
+): WizardStep[] {
+  const { includeCategory = true } = options;
+  const withCategory = (steps: WizardStep[]) =>
+    includeCategory ? steps : steps.filter((step) => step.id !== CATEGORY_STEP.id);
+
   if (category?.slug === 'social-media-creator') {
-    return [
+    return withCategory([
       CATEGORY_STEP,
       { id: 'creator-basics', label: 'Basic information', shortLabel: 'Basics' },
       { id: 'creator-platforms', label: 'Social platforms', shortLabel: 'Platforms' },
       { id: 'creator-services', label: 'Services & rates', shortLabel: 'Services' },
       REVIEW_STEP,
-    ];
+    ]);
   }
-  return [
+  return withCategory([
     CATEGORY_STEP,
     { id: 'details', label: 'Profile details', shortLabel: 'Details' },
     { id: 'skills', label: 'Skills & tools', shortLabel: 'Skills' },
@@ -40,7 +48,7 @@ export function wizardStepsFor(category: Pick<Category, 'slug'> | null): WizardS
       ? [{ id: 'portfolio', label: 'Portfolio', shortLabel: 'Portfolio' }]
       : []),
     REVIEW_STEP,
-  ];
+  ]);
 }
 
 /**

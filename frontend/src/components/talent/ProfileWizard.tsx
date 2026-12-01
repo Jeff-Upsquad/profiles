@@ -177,6 +177,8 @@ interface WizardFooterProps {
   primaryDisabled?: boolean;
   primaryTitle?: string;
   showSaveDraft?: boolean;
+  /** Secondary action label — "Save draft" on the create flow, "Save" on edit. */
+  saveDraftLabel?: string;
 }
 
 /**
@@ -197,6 +199,7 @@ export function WizardFooter({
   primaryDisabled = false,
   primaryTitle,
   showSaveDraft = true,
+  saveDraftLabel = 'Save draft',
 }: WizardFooterProps) {
   return (
     <div className="sticky bottom-[calc(env(safe-area-inset-bottom,0px)_+_76px)] z-20 rounded-2xl border border-[#E7E7EA] bg-white/95 p-3 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.12)] backdrop-blur-md md:bottom-4">
@@ -223,7 +226,7 @@ export function WizardFooter({
               loading={savingDraft}
               className="whitespace-nowrap"
             >
-              Save draft
+              {saveDraftLabel}
             </Button>
           )}
           <button

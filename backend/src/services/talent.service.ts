@@ -4,6 +4,7 @@ import { categoryHasPortfolio } from '../../../shared/src/portfolio.js';
 import { MIN_PORTFOLIO_ITEMS } from '../../../shared/src/contentRoles.js';
 import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../middleware/errorHandler.middleware.js';
+import { resolveTalentEditState } from '../lib/profile-edit-state.js';
 import type {
   UpdateProfileInput,
   UpdateTalentUserInput,
@@ -938,14 +939,18 @@ export async function updateProfile(profileId: string, userId: string, input: Up
 
   // Determine new status. `changes_requested` stays put while the talent
   // edits — only the explicit "Resubmit for review" tap returns it to the queue.
-  let newStatus = profile.status;
-  if ((profile.status === 'approved' && !(profile.changes_requested_at && profile.reviewed_at === null)) || profile.status === 'rejected') {
-    newStatus = 'pending_review';
-  }
+  // An approved (live) profile also stays approved: the edit is queued for
+  // review with `live_changes_pending` instead of taking the profile offline
+  // (it keeps earning impressions and client enquiries while we review).
+  const editState = resolveTalentEditState(profile);
+  const newStatus = editState.status;
 
   const updatePayload: Record<string, any> = {
     status: newStatus,
   };
+  if (editState.liveChangesPending) {
+    updatePayload.live_changes_pending = true;
+  }
 
   // Capture previous field_data + user data for admin review diffing
   // Save on first edit only (preserve baseline); skip drafts (nothing to compare)
@@ -978,9 +983,9 @@ export async function updateProfile(profileId: string, userId: string, input: Up
 
   if (error) throw new AppError(500, 'Failed to update profile');
 
-  // Status may have flipped from approved → pending_review on edit. If
-  // this is a ghost source profile, the ghost's mirrored status needs
-  // to be recomputed.
+  // Status may have flipped from approved → pending_review on edit, or a live
+  // profile may now carry unreviewed changes. If this is a ghost source
+  // profile, the ghost's mirrored status needs to be recomputed.
   if (await isGhostSourceCategory(profile.category_id)) {
     await syncGhostForTalent(userId);
   }

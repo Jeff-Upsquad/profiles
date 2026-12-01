@@ -368,7 +368,7 @@ async function journeysFor(
     supabaseAdmin.from('talent_profiles_basic').select(BASIC_COLUMNS).in('talent_user_id', ids),
     supabaseAdmin
       .from('talent_profiles')
-      .select('id, talent_user_id, status, requested_changes, changes_requested_at, resubmitted_at, reviewed_at, is_ghost, source_designer_profile_id, source_editor_profile_id')
+      .select('id, talent_user_id, status, requested_changes, changes_requested_at, resubmitted_at, reviewed_at, live_changes_pending, is_ghost, source_designer_profile_id, source_editor_profile_id')
       .in('talent_user_id', ids)
       .is('deleted_at', null),
     supabaseAdmin.from('training_course_starts').select('talent_user_id').in('talent_user_id', ids),
@@ -387,6 +387,7 @@ async function journeysFor(
     changes_requested_at: string | null;
     resubmitted_at: string | null;
     reviewed_at: string | null;
+    live_changes_pending: boolean;
     is_ghost: boolean;
     source_designer_profile_id: string | null;
     source_editor_profile_id: string | null;
@@ -402,6 +403,7 @@ async function journeysFor(
       changes_requested_at: r.changes_requested_at ?? null,
       resubmitted_at: r.resubmitted_at ?? null,
       reviewed_at: r.reviewed_at ?? null,
+      live_changes_pending: r.live_changes_pending === true,
       is_ghost: r.is_ghost === true,
       source_designer_profile_id: (r.source_designer_profile_id as string | null) ?? null,
       source_editor_profile_id: (r.source_editor_profile_id as string | null) ?? null,
@@ -448,6 +450,10 @@ async function journeysFor(
       const liveChangesOpen = p.status === 'approved' && !!p.changes_requested_at && p.reviewed_at === null;
       if (liveChangesOpen) {
         counts[p.resubmitted_at ? 'pending_review' : 'changes_requested'] += 1;
+      }
+      // Talent-edited live profiles stay approved but still need a review.
+      if (p.status === 'approved' && p.live_changes_pending && !liveChangesOpen) {
+        counts.pending_review += 1;
       }
       const draftNudged = p.status === 'draft' && !!p.changes_requested_at;
       if ((p.status === 'changes_requested' || draftNudged || (liveChangesOpen && !p.resubmitted_at)) && p.changes_requested_at) {
@@ -533,7 +539,7 @@ async function attentionIds(attention: HubAttention | undefined, track?: 'partne
       .from('talent_profiles')
       .select('talent_user_id')
       .or(attention === 'needs_review'
-        ? 'status.eq.pending_review,and(status.eq.approved,changes_requested_at.not.is.null,reviewed_at.is.null,resubmitted_at.not.is.null)'
+        ? 'status.eq.pending_review,and(status.eq.approved,changes_requested_at.not.is.null,reviewed_at.is.null,resubmitted_at.not.is.null),and(status.eq.approved,live_changes_pending.eq.true)'
         : 'status.eq.changes_requested,and(status.eq.draft,changes_requested_at.not.is.null),and(status.eq.approved,changes_requested_at.not.is.null,reviewed_at.is.null,resubmitted_at.is.null)')
       .is('deleted_at', null);
     for (const r of data ?? []) ids.add((r as any).talent_user_id);
@@ -984,14 +990,14 @@ export async function hubStats(category?: string, track?: 'partner' | 'jobs') {
   const idSet = new Set(rows.map((r) => r.id));
   const { data: reviewRows } = await supabaseAdmin
     .from('talent_profiles')
-    .select('talent_user_id, status, changes_requested_at, reviewed_at, resubmitted_at')
-    .or('status.in.(pending_review,changes_requested),and(status.eq.draft,changes_requested_at.not.is.null),and(status.eq.approved,changes_requested_at.not.is.null,reviewed_at.is.null)')
+    .select('talent_user_id, status, changes_requested_at, reviewed_at, resubmitted_at, live_changes_pending')
+    .or('status.in.(pending_review,changes_requested),and(status.eq.draft,changes_requested_at.not.is.null),and(status.eq.approved,changes_requested_at.not.is.null,reviewed_at.is.null),and(status.eq.approved,live_changes_pending.eq.true)')
     .is('deleted_at', null);
   const needsReview = new Set<string>();
   for (const r of reviewRows ?? []) {
     const id = (r as any).talent_user_id as string;
     if (!idSet.has(id)) continue;
-    if ((r as any).status === 'pending_review' || ((r as any).status === 'approved' && (r as any).resubmitted_at)) needsReview.add(id);
+    if ((r as any).status === 'pending_review' || ((r as any).status === 'approved' && ((r as any).resubmitted_at || (r as any).live_changes_pending))) needsReview.add(id);
   }
 
   return {

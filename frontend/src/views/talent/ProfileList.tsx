@@ -10,7 +10,7 @@ import {
 import Button from '@/components/ui/Button';
 import Badge, { statusToBadgeVariant } from '@/components/ui/Badge';
 import RequestedChangesBanner from '@/components/profile/RequestedChangesBanner';
-import { needsProfileResubmission } from '@/lib/profileChanges';
+import { hasLiveUpdatesInReview, needsProfileResubmission } from '@/lib/profileChanges';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import PendingApprovalBanner from '@/components/talent/PendingApprovalBanner';
 import { formatDate } from '@/lib/formatDate';
@@ -268,6 +268,13 @@ export default function ProfileList() {
                   ) : (
                     <p className="mt-1 font-[family-name:var(--font-inter)] text-xs text-[#a3a3a3]">
                       Created {formatDate(profile.created_at)}
+                    </p>
+                  )}
+
+                  {hasLiveUpdatesInReview(profile) && (
+                    <p className="mt-2 inline-flex items-center gap-1.5 self-start rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-medium text-[#1D4ED8] ring-1 ring-inset ring-[#BFDBFE]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
+                      Updates in review — profile stays live
                     </p>
                   )}
 
