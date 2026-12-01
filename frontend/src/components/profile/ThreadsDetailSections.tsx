@@ -66,7 +66,7 @@ function Section({ label, delay, children }: { label: string; delay: number; chi
   const variant = useContext(VariantContext);
   return (
     <section
-      className={`animate-fade-up ${variant === 'rail' ? 'rounded-[20px] border border-zinc-200 bg-white p-5' : ''}`}
+      className={`animate-fade-up ${variant === 'rail' ? 'rounded-[16px] border border-[#ebebeb] bg-white p-5' : ''}`}
       style={{ animationDelay: `${delay}s` }}
     >
       <h3 className={HEADING_CLASS[variant]}>{label}</h3>

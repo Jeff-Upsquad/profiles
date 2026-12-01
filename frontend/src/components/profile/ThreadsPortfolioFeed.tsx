@@ -5,12 +5,21 @@ import type { PortfolioItem, PortfolioMedia } from '@/types';
 import { legacyProviderDisplayName } from '@/lib/videoEmbed';
 import ThreadsPortfolioCard from './ThreadsPortfolioCard';
 import PdfViewer from './PdfViewer';
+import { ShareIcon } from './PublicProfileHeader';
+import VerifiedBadge from './VerifiedBadge';
+import ThreadsMediaCarousel from './ThreadsMediaCarousel';
 
 interface ThreadsPortfolioFeedProps {
   items: PortfolioItem[];
   activeTab: string;
   /** Shown as the author line on every post. */
   authorName?: string;
+  /** 'public' renders Threads-style posts with an author header and a share action. */
+  surface?: 'app' | 'public';
+  authorAvatarUrl?: string;
+  authorVerified?: boolean;
+  /** Public profile only: share/copy the profile link from a post. */
+  onSharePost?: (item: PortfolioItem) => void;
 }
 
 /** Posts shown before "Show all". */
@@ -51,7 +60,137 @@ function slidesForItem(item: PortfolioItem): FeedSlide[] {
   ];
 }
 
-export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: ThreadsPortfolioFeedProps) {
+interface ThreadsPostProps {
+  item: PortfolioItem;
+  authorName: string;
+  authorAvatarUrl?: string;
+  authorVerified?: boolean;
+  showShare: boolean;
+  /** Open the lightbox; a media index is passed for carousels. */
+  onOpen: (mediaIndex?: number) => void;
+  onShare: () => void;
+}
+
+/** One Threads-style post: author row, caption, full-width media, actions. */
+function ThreadsPost({ item, authorName, authorAvatarUrl, authorVerified, showShare, onOpen, onShare }: ThreadsPostProps) {
+  const isText = item.file_type === 'text';
+  const categoryLabel = item.category_name || item.skill_name;
+  const mediaCount = item.media?.length ?? 0;
+  const [mediaIndex, setMediaIndex] = useState(0);
+
+  return (
+    <article className="border-b border-[#f0f0f0] px-5 py-4 sm:px-7 sm:py-5">
+      <div className="flex items-start gap-3">
+        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-[#f0f0f0]">
+          {authorAvatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={authorAvatarUrl} alt={authorName} className="h-full w-full object-cover" />
+          ) : (
+            <span className="flex h-full w-full items-center justify-center text-[13px] font-semibold text-[#999]">
+              {authorName.charAt(0).toUpperCase()}
+            </span>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[15px] font-semibold text-[#0f0f0f]">{authorName}</span>
+            {authorVerified && <VerifiedBadge size={14} />}
+            {categoryLabel && (
+              <span className="truncate text-[15px] text-[#999]">· {categoryLabel}</span>
+            )}
+          </div>
+
+          {(item.caption || mediaCount > 1) && (
+            <p className="mt-1 whitespace-pre-line text-[15px] leading-[1.45] text-[#0f0f0f]">
+              {item.caption}
+              {mediaCount > 1 && (
+                <span className="ml-1.5 inline-flex items-center rounded-full bg-[#f0f0f0] px-2 py-[2px] align-middle text-[12px] font-medium leading-[1.4] text-[#666]">
+                  {mediaIndex + 1}/{mediaCount}
+                </span>
+              )}
+            </p>
+          )}
+
+          {!isText && (item.skills?.length ?? 0) > 0 && (
+            <p className="mt-1 text-[14px] text-[#999]">{item.skills!.join(' · ')}</p>
+          )}
+
+          {!isText && (
+            <div className="mt-3">
+              {mediaCount > 1 ? (
+                <ThreadsMediaCarousel item={item} onOpen={onOpen} onIndexChange={setMediaIndex} />
+              ) : (
+                <ThreadsPortfolioCard
+                  item={item}
+                  mediaCount={item.media?.length ?? 1}
+                  layout="feed"
+                  onClick={() => onOpen(0)}
+                />
+              )}
+            </div>
+          )}
+
+          {isText && item.admin_is_active === false && (
+            <p className="mt-2 text-[12px] font-semibold text-red-600">
+              Marked inactive by admin{item.admin_comment ? ` · ${item.admin_comment}` : ''}
+            </p>
+          )}
+
+          <div className="mt-2 flex items-center gap-0.5 text-[#999]">
+            {showShare && (
+              <button
+                type="button"
+                onClick={onShare}
+                aria-label="Share post"
+                title="Share post"
+                className="flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-[#f5f5f5] hover:text-[#0f0f0f]"
+              >
+                <ShareIcon size={18} />
+              </button>
+            )}
+            {!isText && (
+              <button
+                type="button"
+                onClick={() => onOpen(mediaIndex)}
+                aria-label="Open post"
+                title="Open post"
+                className="flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-[#f5f5f5] hover:text-[#0f0f0f]"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M15 3h6v6" />
+                  <path d="M21 3l-8 8" />
+                  <path d="M10 5H5a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2v-5" />
+                </svg>
+              </button>
+            )}
+            {item.external_url && (
+              <a
+                href={item.external_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ml-1 text-[13px] text-[#999] hover:text-[#0f0f0f] hover:underline"
+              >
+                Open original
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export default function ThreadsPortfolioFeed({
+  items,
+  activeTab,
+  authorName,
+  surface = 'app',
+  authorAvatarUrl,
+  authorVerified,
+  onSharePost,
+}: ThreadsPortfolioFeedProps) {
+  const isPublic = surface === 'public';
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [imageIsTall, setImageIsTall] = useState(false);
@@ -150,14 +289,14 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
   if (filtered.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 px-5">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--threads-bg-tag)]">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--threads-text-tertiary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#f5f5f5]">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#bbb" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
             <circle cx="8.5" cy="8.5" r="1.5" />
             <polyline points="21 15 16 10 5 21" />
           </svg>
         </div>
-        <p className="mt-3 text-[14px] text-[var(--threads-text-secondary)]">No portfolio items yet</p>
+        <p className="mt-3 text-[14px] text-[#999]">No portfolio items yet</p>
       </div>
     );
   }
@@ -165,38 +304,20 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
   return (
     <>
       {/* Thread-style feed — one post per work or text post */}
-      <div>
+      <div className={isPublic ? 'mt-3' : undefined}>
         {visiblePosts.map((item) => {
-          const isText = item.file_type === 'text';
-          const skills = item.skills ?? [];
+          const baseIndex = slides.findIndex((slide) => slide.item.id === item.id);
           return (
-            <article key={item.id} className="border-b border-zinc-200 px-4 py-3.5 sm:px-6 sm:py-4">
-              {authorName && <p className="text-[15px] font-semibold text-zinc-950">{authorName}</p>}
-              {item.caption && (
-                <p className="mt-1 whitespace-pre-line text-[15px] leading-[1.45] text-zinc-950 sm:leading-normal">
-                  {item.caption}
-                </p>
-              )}
-              {!isText && skills.length > 0 && (
-                <p className="mt-1 text-[14px] text-zinc-500">{skills.join(' · ')}</p>
-              )}
-              {!isText && (
-                <div className="mt-2.5">
-                  <ThreadsPortfolioCard
-                    item={item}
-                    mediaCount={item.media?.length ?? 1}
-                    onClick={() =>
-                      setSelectedIndex(slides.findIndex((slide) => slide.item.id === item.id))
-                    }
-                  />
-                </div>
-              )}
-              {isText && item.admin_is_active === false && (
-                <p className="mt-2 text-[12px] font-semibold text-red-600">
-                  Marked inactive by admin{item.admin_comment ? ` · ${item.admin_comment}` : ''}
-                </p>
-              )}
-            </article>
+            <ThreadsPost
+              key={item.id}
+              item={item}
+              authorName={authorName ?? 'Talent'}
+              authorAvatarUrl={authorAvatarUrl}
+              authorVerified={authorVerified}
+              showShare={isPublic}
+              onOpen={(mediaIndex = 0) => setSelectedIndex(baseIndex + mediaIndex)}
+              onShare={() => onSharePost?.(item)}
+            />
           );
         })}
       </div>
@@ -206,7 +327,7 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
           <button
             type="button"
             onClick={() => setShowAll(true)}
-            className="text-[14px] font-semibold text-[#1A66D9] hover:text-[#124CA6]"
+            className="text-[14px] font-semibold text-[#0f0f0f] hover:underline"
           >
             Show all {filtered.length} posts
           </button>

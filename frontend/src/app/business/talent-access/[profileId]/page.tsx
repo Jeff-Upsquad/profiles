@@ -2,7 +2,12 @@
 
 import { Suspense, use, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useBusinessTalentAccessProfile } from '@/hooks/useBusiness';
+import {
+  useBusinessTalentAccessProfile,
+  useAddToShortlist,
+  useRemoveFromShortlist,
+  useShortlist,
+} from '@/hooks/useBusiness';
 import ThreadsProfileView from '@/views/shared/ThreadsProfileView';
 import GhostProfileView from '@/views/shared/GhostProfileView';
 
@@ -10,6 +15,19 @@ function ProfileContent({ profileId }: { profileId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data, isLoading, error } = useBusinessTalentAccessProfile(profileId);
+  const { data: shortlist } = useShortlist();
+  const addToShortlist = useAddToShortlist();
+  const removeFromShortlist = useRemoveFromShortlist();
+
+  const shortlistedProfileId = data?.profile?.id;
+  const isShortlisted = !!shortlistedProfileId && (shortlist ?? []).some((p) => p.id === shortlistedProfileId);
+  const shortlistLoading = addToShortlist.isPending || removeFromShortlist.isPending;
+  const handleShortlist = () => {
+    if (shortlistedProfileId) addToShortlist.mutate(shortlistedProfileId);
+  };
+  const handleUnshortlist = () => {
+    if (shortlistedProfileId) removeFromShortlist.mutate(shortlistedProfileId);
+  };
 
   const status = (error as any)?.response?.status;
 
@@ -84,6 +102,10 @@ function ProfileContent({ profileId }: { profileId: string }) {
           gender: data.talent_user.gender,
         }}
         mode="business"
+        onShortlist={handleShortlist}
+        onUnshortlist={handleUnshortlist}
+        shortlistLoading={shortlistLoading}
+        isShortlisted={isShortlisted}
         isLoading={isLoading}
         error={errorMessage}
         onBack={onBack}
@@ -124,6 +146,10 @@ function ProfileContent({ profileId }: { profileId: string }) {
       category={data?.category ?? null}
       portfolioItems={data?.portfolio_items ?? []}
       mode="business"
+      onShortlist={handleShortlist}
+      onUnshortlist={handleUnshortlist}
+      shortlistLoading={shortlistLoading}
+      isShortlisted={isShortlisted}
       isLoading={isLoading}
       error={errorMessage}
       onBack={onBack}

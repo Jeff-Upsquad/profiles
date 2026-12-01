@@ -1,15 +1,19 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
+import toast from 'react-hot-toast';
 import type { CategoryField, CategoryWithFields, PortfolioItem, Profile } from '@/types';
 import Modal from '@/components/ui/Modal';
 import ThreadsProfileShell from '@/components/profile/ThreadsProfileShell';
 import ThreadsTopBar from '@/components/profile/ThreadsTopBar';
 import ThreadsProfileHeader from '@/components/profile/ThreadsProfileHeader';
-import ThreadsDetailSections from '@/components/profile/ThreadsDetailSections';
+import ThreadsDetailSections, { summarizeDetailSections } from '@/components/profile/ThreadsDetailSections';
 import ThreadsPortfolioTabBar from '@/components/profile/ThreadsPortfolioTabBar';
 import ThreadsPortfolioFeed from '@/components/profile/ThreadsPortfolioFeed';
 import ThreadsProfileSkeleton from '@/components/profile/ThreadsProfileSkeleton';
+import ThreadsSkillsSheet from '@/components/profile/ThreadsSkillsSheet';
+import PublicProfileShell, { PublicHireCard, formatPublicDate } from '@/components/profile/PublicProfileShell';
+import PublicProfileHeader from '@/components/profile/PublicProfileHeader';
 import { useCategoryWithFields, useCategoryTemplateGroups } from '@/hooks/useCategories';
 
 interface TalentUser {
@@ -45,6 +49,9 @@ interface GhostProfileViewProps {
   interestLoading?: boolean;
   onMessage?: () => void;
   messageLoading?: boolean;
+  /** 'public' renders the logged-out share page in the Threads-style frame. */
+  surface?: 'app' | 'public';
+  shareExpiresAt?: string | null;
   isLoading: boolean;
   error?: string;
   onBack: () => void;
@@ -79,15 +86,37 @@ export default function GhostProfileView({
   interestLoading,
   onMessage,
   messageLoading,
+  surface = 'app',
+  shareExpiresAt,
   isLoading,
   error,
   onBack,
   navigation,
 }: GhostProfileViewProps) {
+  const isPublic = surface === 'public';
   const [interestModalOpen, setInterestModalOpen] = useState(false);
   const [interestMessage, setInterestMessage] = useState('');
   const [activeSourceIndex, setActiveSourceIndex] = useState(0);
   const [activePortfolioTab, setActivePortfolioTab] = useState('All');
+
+  const handleShare = useCallback(async () => {
+    const url = typeof window !== 'undefined' ? window.location.href : '';
+    const title = `${talentUser.full_name} · SquadHire profile`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({ title, url });
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Link copied');
+    } catch {
+      toast.error('Could not copy the link');
+    }
+  }, [talentUser.full_name]);
 
   const activeSource = sourceProfiles[activeSourceIndex];
   const { data: activeCategoryWithFields } = useCategoryWithFields(activeSource?.category.slug);
@@ -181,6 +210,110 @@ export default function GhostProfileView({
 
   const hasPortfolio = activeSource && activeSource.portfolio_items.length > 0;
 
+  if (isPublic) {
+    const worksCount = activeSource
+      ? activeSource.portfolio_items.filter((i) => i.file_type !== 'text').length
+      : 0;
+    const showDetails =
+      fields.length > 0 || (talentUser.languages_spoken?.length ?? 0) > 0;
+    const detailProps = {
+      fields,
+      fieldData: activeSource?.field_data ?? {},
+      bioFieldKey,
+      languages: talentUser.languages_spoken,
+      categorySlug: activeSource?.category.slug,
+      groupMaps: {
+        skills: skillGroups,
+        tools: toolGroups,
+        aiTools: aiToolGroups,
+        groupOrder,
+      },
+    };
+
+    return (
+      <PublicProfileShell
+        displayName={talentUser.full_name}
+        expiresAt={shareExpiresAt}
+        onShare={handleShare}
+        rail={
+          <>
+            <PublicHireCard fullName={talentUser.full_name} />
+            {showDetails && <ThreadsDetailSections {...detailProps} variant="rail" />}
+            {shareExpiresAt && (
+              <p className="px-2 pt-1 text-[12px] leading-[1.4] text-[#999]">
+                Shared profile · link valid until {formatPublicDate(shareExpiresAt)}
+              </p>
+            )}
+          </>
+        }
+      >
+        <div className="overflow-hidden border-b border-[#f0f0f0] bg-white sm:rounded-[16px] sm:border sm:border-[#ebebeb]">
+          <PublicProfileHeader
+            profile={headerProfile}
+            talentUser={talentUser}
+            category={activeCategoryWithFields ?? null}
+            worksCount={worksCount}
+            onShare={handleShare}
+          />
+
+          {showDetails && (
+            <ThreadsSkillsSheet summary={summarizeDetailSections(activeSource?.field_data ?? {})}>
+              <ThreadsDetailSections {...detailProps} variant="sheet" />
+            </ThreadsSkillsSheet>
+          )}
+
+          {/* Source switcher (Designer / Video Editor) as Threads-style tabs. */}
+          <div role="tablist" aria-label="Profile category" className="flex overflow-x-auto border-t border-[#f0f0f0] scrollbar-hide">
+            {sourceProfiles.map((sp, i) => {
+              const active = i === activeSourceIndex;
+              return (
+                <button
+                  key={sp.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleSourceChange(i)}
+                  className={`h-12 shrink-0 whitespace-nowrap px-4 text-[15px] font-semibold transition-colors sm:flex-1 ${
+                    active
+                      ? 'text-[#0f0f0f] shadow-[inset_0_-1px_0_#0f0f0f]'
+                      : 'text-[#999] hover:text-[#555]'
+                  }`}
+                >
+                  {sp.category.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {hasPortfolio ? (
+          <ThreadsPortfolioFeed
+            items={activeSource!.portfolio_items}
+            activeTab="All"
+            authorName={talentUser.full_name}
+            authorAvatarUrl={talentUser.profile_photo_url}
+            authorVerified={headerProfile.status === 'approved'}
+            surface="public"
+            onSharePost={handleShare}
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center px-5 py-20">
+            <p className="text-[15px] text-[#999]">No portfolio posts yet</p>
+          </div>
+        )}
+
+        <div className="px-4 pt-8 xl:hidden">
+          <PublicHireCard fullName={talentUser.full_name} />
+        </div>
+
+        <p className="px-5 pt-6 text-center text-[12px] text-[#999]">
+          Shared with SquadHire
+          {shareExpiresAt ? ` · link valid until ${formatPublicDate(shareExpiresAt)}` : ''}
+        </p>
+      </PublicProfileShell>
+    );
+  }
+
   return (
     <div className="-m-4 sm:-m-6 lg:-m-8 min-h-full bg-[#FAFAFA]">
       <ThreadsProfileShell
@@ -199,6 +332,7 @@ export default function GhostProfileView({
           interestLoading={interestLoading}
           onMessage={onMessage}
           messageLoading={messageLoading}
+          worksCount={activeSource ? activeSource.portfolio_items.filter((i) => i.file_type !== 'text').length : 0}
         />
 
         {/* Source switcher: lets the viewer flip between Designer and
@@ -245,6 +379,8 @@ export default function GhostProfileView({
               items={activeSource!.portfolio_items}
               activeTab={activePortfolioTab}
               authorName={talentUser.full_name}
+              authorAvatarUrl={talentUser.profile_photo_url}
+              authorVerified={headerProfile.status === 'approved'}
             />
           </>
         )}

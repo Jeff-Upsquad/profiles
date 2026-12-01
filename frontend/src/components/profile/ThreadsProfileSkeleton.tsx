@@ -4,101 +4,70 @@ import ThreadsProfileShell from './ThreadsProfileShell';
 export default function ThreadsProfileSkeleton() {
   return (
     <ThreadsProfileShell
+      variant="threads"
       topBar={
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 mt-2">
+        <div className="mt-2 flex items-center justify-between px-4 py-3 sm:px-6">
           <Skeleton variant="circle" width="36px" height="36px" />
           <Skeleton width="120px" height="17px" />
           <Skeleton variant="circle" width="36px" height="36px" />
         </div>
       }
     >
-      <div className="px-6 pt-6">
-        {/* Header skeleton */}
-        <div className="flex items-start justify-between">
-          <div className="flex-1 space-y-2 mt-1">
-            <Skeleton width="180px" height="28px" />
-            <Skeleton width="100px" height="15px" />
+      <div className="overflow-hidden border-b border-[#f0f0f0] bg-white sm:rounded-[16px] sm:border sm:border-[#ebebeb]">
+        <div className="px-5 pt-6 sm:px-7 sm:pt-7">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex-1 space-y-2 pt-1">
+              <Skeleton width="180px" height="28px" />
+              <Skeleton width="100px" height="15px" />
+            </div>
+            <Skeleton variant="circle" width="84px" height="84px" />
           </div>
-          <Skeleton variant="circle" width="84px" height="84px" />
+
+          <div className="mt-4 space-y-1.5">
+            <Skeleton width="100%" height="14px" />
+            <Skeleton width="92%" height="14px" />
+            <Skeleton width="70%" height="14px" />
+          </div>
+
+          <div className="mt-4 flex gap-2">
+            {[70, 84, 96, 90].map((w, i) => (
+              <Skeleton key={i} width={`${w}px`} height="30px" className="!rounded-full" />
+            ))}
+          </div>
+
+          <div className="mt-4">
+            <Skeleton width="220px" height="15px" />
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Skeleton height="40px" className="!rounded-[10px]" />
+            <Skeleton height="40px" className="!rounded-[10px]" />
+          </div>
         </div>
 
-        {/* Category + meta */}
-        <div className="mt-4 space-y-2">
-          <Skeleton width="160px" height="14px" />
-          <Skeleton width="220px" height="13px" />
-        </div>
-
-        {/* Bio */}
-        <div className="mt-4 space-y-1.5">
-          <Skeleton width="100%" height="14px" />
-          <Skeleton width="85%" height="14px" />
-          <Skeleton width="60%" height="14px" />
-        </div>
-
-        {/* Action buttons */}
-        <div className="mt-5 grid grid-cols-2 gap-2.5">
-          <Skeleton height="40px" className="!rounded-[10px]" />
-          <Skeleton height="40px" className="!rounded-[10px]" />
+        <div className="mt-5 flex border-t border-[#f0f0f0] px-3">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="flex flex-1 justify-center py-4">
+              <Skeleton width="56px" height="14px" />
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* Detail sections skeleton */}
-      <div className="px-6 mt-6 space-y-5">
-        {/* Skills skeleton */}
-        <div>
-          <Skeleton width="80px" height="12px" className="mb-3" />
-          <div className="flex flex-col gap-3">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="flex items-center justify-between">
-                <Skeleton width={`${100 + i * 20}px`} height="14px" />
-                <div className="flex items-center gap-2">
-                  <div className="flex gap-0.5">
-                    {[1, 2, 3, 4, 5].map((d) => (
-                      <Skeleton key={d} variant="circle" width="12px" height="12px" />
-                    ))}
-                  </div>
-                  <Skeleton width="60px" height="12px" />
+      <div className="mt-3">
+        {[1, 2].map((i) => (
+          <div key={i} className="border-b border-[#f0f0f0] px-5 py-4 sm:px-7 sm:py-5">
+            <div className="flex items-start gap-3">
+              <Skeleton variant="circle" width="36px" height="36px" />
+              <div className="flex-1 space-y-2">
+                <Skeleton width="140px" height="14px" />
+                <Skeleton width="100%" height="14px" />
+                <Skeleton width="80%" height="14px" />
+                <div className="mt-2 aspect-[4/3] w-full sm:rounded-[12px]">
+                  <Skeleton width="100%" height="100%" className="!rounded-[12px]" />
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Tools skeleton */}
-        <div>
-          <Skeleton width="50px" height="12px" className="mb-3" />
-          <div className="flex flex-wrap gap-2">
-            {[70, 90, 100, 65, 55, 80].map((w, j) => (
-              <Skeleton key={j} width={`${w}px`} height="32px" className="!rounded-[10px]" />
-            ))}
-          </div>
-        </div>
-
-        {/* Languages skeleton */}
-        <div>
-          <Skeleton width="70px" height="12px" className="mb-3" />
-          <div className="flex flex-wrap gap-2">
-            {[110, 95, 130].map((w, j) => (
-              <Skeleton key={j} width={`${w}px`} height="32px" className="!rounded-[10px]" />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Portfolio tab skeleton */}
-      <div className="flex w-full mt-8 border-b border-zinc-200 px-6">
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="flex-1 flex justify-center pb-3">
-            <Skeleton width="60px" height="14px" />
-          </div>
-        ))}
-      </div>
-
-      {/* Portfolio grid skeleton */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-0.5 mt-0.5 pb-0.5 px-0.5">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="aspect-square">
-            <Skeleton width="100%" height="100%" className="!rounded-none" />
+            </div>
           </div>
         ))}
       </div>
