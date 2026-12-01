@@ -1,9 +1,10 @@
 // Centralized upload limits.
 //
-// 500 MB lets editors upload long-form reels and full-resolution video
-// portfolio pieces. Enforced both client-side (immediate UX feedback) and
-// server-side (signed URL refuses to issue if the requested upload exceeds
-// it, and R2 itself rejects the PUT if Content-Length is forged).
+// Images/PDFs are capped at 500 MB; videos get 1 GB so editors can upload
+// long-form reels and full-resolution portfolio pieces. Enforced both
+// client-side (immediate UX feedback) and server-side (signed URL refuses to
+// issue if the requested upload exceeds the limit, and R2 itself rejects the
+// PUT if Content-Length is forged).
 //
 // Note: this only applies to the presigned-URL upload path used by the
 // portfolio. The legacy proxied upload at POST /upload/file is still capped
@@ -11,6 +12,12 @@
 // images/PDFs where direct-to-R2 isn't worth the round trip.
 
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+export const MAX_VIDEO_UPLOAD_BYTES = 1024 * 1024 * 1024;
+
+/** Per-file cap for a presigned upload: videos 1 GB, everything else 500 MB. */
+export function maxUploadBytesFor(contentType: string): number {
+  return contentType.startsWith('video/') ? MAX_VIDEO_UPLOAD_BYTES : MAX_UPLOAD_BYTES;
+}
 
 export function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024 * 1024) {

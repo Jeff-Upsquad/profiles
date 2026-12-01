@@ -202,6 +202,18 @@ export type PortfolioVideoProvider = 'youtube';
 
 export type PortfolioSourceType = 'upload' | 'link';
 
+/** One media file inside a portfolio post (ordered in `PortfolioItem.media`). */
+export interface PortfolioMedia {
+  url: string;
+  file_type: 'image' | 'pdf' | 'video';
+  file_name: string;
+  source_type?: PortfolioSourceType;
+  provider?: string | null;
+  external_url?: string | null;
+  embed_url?: string | null;
+  thumbnail_url?: string | null;
+}
+
 export interface PortfolioItem {
   id: string;
   profile_id: string;
@@ -213,6 +225,8 @@ export interface PortfolioItem {
   sort_order: number;
   /** Optional caption shown with the work in the profile feed. */
   caption?: string | null;
+  /** Ordered media for the post (image/video/PDF carousel). Empty for text posts. */
+  media?: PortfolioMedia[];
   /** New axis: which genre (template_categories.name) the item was uploaded under. */
   category_name?: string | null;
   /** Skills demonstrated in this video (from portfolio_item_skills). */

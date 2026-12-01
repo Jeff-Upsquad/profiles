@@ -1299,10 +1299,126 @@ interface AddPortfolioItemInput {
   provider?: string;
   external_url?: string;
   embed_url?: string;
+  thumbnail_url?: string;
+  // Ordered post media. When omitted, the single-file fields above are used.
+  media?: PortfolioMediaInput[];
   // New axes
   category_name?: string | null;
   skill_names?: string[];
   caption?: string | null;
+}
+
+export interface PortfolioMediaInput {
+  url?: string;
+  file_url?: string;
+  file_type?: string;
+  file_name?: string;
+  source_type?: string;
+  provider?: string | null;
+  external_url?: string | null;
+  embed_url?: string | null;
+  thumbnail_url?: string | null;
+}
+
+const PORTFOLIO_FILE_TYPES = ['image', 'pdf', 'video'] as const;
+type PortfolioFileType = (typeof PORTFOLIO_FILE_TYPES)[number];
+
+interface NormalizedPortfolioMedia {
+  url: string;
+  file_type: PortfolioFileType;
+  file_name: string;
+  source_type: 'upload' | 'link';
+  provider?: VideoProvider;
+  external_url?: string;
+  embed_url?: string;
+  thumbnail_url?: string;
+}
+
+/**
+ * Validate and normalize the ordered media list for a post. Link media is
+ * re-parsed server-side (provider/embed URL are never trusted), while upload
+ * media keeps the R2 URL the presigned flow already produced.
+ */
+function normalizePortfolioMedia(raw: unknown): NormalizedPortfolioMedia[] {
+  if (!Array.isArray(raw)) throw new AppError(400, 'media must be an array');
+
+  return raw.map((entry, index) => {
+    if (!entry || typeof entry !== 'object') {
+      throw new AppError(400, `media[${index}] is invalid`);
+    }
+    const item = entry as PortfolioMediaInput;
+    const fileName = typeof item.file_name === 'string' ? item.file_name.trim() : '';
+    if (!fileName) throw new AppError(400, `media[${index}] needs a file name`);
+
+    const rawUrl =
+      typeof item.url === 'string'
+        ? item.url
+        : typeof item.file_url === 'string'
+          ? item.file_url
+          : '';
+    const isLink =
+      item.source_type === 'link' ||
+      Boolean(item.external_url) ||
+      Boolean(item.embed_url);
+
+    if (isLink) {
+      const external =
+        (typeof item.external_url === 'string' && item.external_url) ||
+        (typeof item.embed_url === 'string' && item.embed_url) ||
+        rawUrl;
+      if (!external) throw new AppError(400, `media[${index}] needs a video link`);
+
+      const parsed = parseVideoUrl(external);
+      if (!parsed) {
+        throw new AppError(400, `media[${index}]: unsupported video link`);
+      }
+      if (item.provider && item.provider !== parsed.provider) {
+        throw new AppError(400, `media[${index}]: provider does not match the parsed URL`);
+      }
+      return {
+        url: parsed.embedUrl,
+        file_type: 'video',
+        file_name: fileName,
+        source_type: 'link',
+        provider: parsed.provider,
+        external_url: parsed.externalUrl,
+        embed_url: parsed.embedUrl,
+        ...(parsed.thumbnailUrl ? { thumbnail_url: parsed.thumbnailUrl } : {}),
+      };
+    }
+
+    const fileType = String(item.file_type ?? '');
+    if (!PORTFOLIO_FILE_TYPES.includes(fileType as PortfolioFileType)) {
+      throw new AppError(400, `media[${index}] has an unsupported file type`);
+    }
+    if (!rawUrl) throw new AppError(400, `media[${index}] needs a file URL`);
+
+    return {
+      url: rawUrl,
+      file_type: fileType as PortfolioFileType,
+      file_name: fileName,
+      source_type: 'upload',
+    };
+  });
+}
+
+/**
+ * Explicit non-empty skill_names win; otherwise the legacy single skill_name
+ * remains the sole tag (the mobile app still sends skill_names: []).
+ */
+function normalizedSkillNames(input: AddPortfolioItemInput): string[] {
+  if (input.skill_names && input.skill_names.length > 0) {
+    return Array.from(
+      new Set(
+        input.skill_names
+          .map((skill) => (typeof skill === 'string' ? skill.trim() : ''))
+          .filter(Boolean)
+      )
+    );
+  }
+  return typeof input.skill_name === 'string' && input.skill_name.trim()
+    ? [input.skill_name.trim()]
+    : [];
 }
 
 /** Trimmed caption, or null when blank. Captions are capped so a pasted essay can't bloat feeds. */
@@ -1329,82 +1445,69 @@ export async function addPortfolioItem(
 
   if (!profile) throw new AppError(404, 'Profile not found');
 
-  // Build the row to insert. Link rows require server-side re-validation of
-  // the parsed URL — we never trust the client's `embed_url`/`provider`.
-  let row: Record<string, unknown>;
   const caption = normalizeCaption(input.caption);
+  const isText = input.file_type === 'text';
 
-  if (input.file_type === 'text') {
-    // Text-only post: the body lives in caption, there is no file.
+  let media: NormalizedPortfolioMedia[] = [];
+  if (isText) {
+    // Text-only post: the body lives in caption, there is no media.
     if (!caption) throw new AppError(400, 'Text posts need some text');
-    row = {
-      profile_id: profileId,
-      skill_name: input.skill_name,
-      category_name: input.category_name ?? null,
-      file_type: 'text',
-      file_name: input.file_name || 'Text post',
-      file_url: '',
-      source_type: 'upload',
-      caption,
-    };
-  } else if (input.source_type === 'link') {
-    if (!input.external_url) {
-      throw new AppError(400, 'external_url is required for link portfolio items');
+    if (Array.isArray(input.media) && input.media.length > 0) {
+      throw new AppError(400, 'Text posts cannot include media');
     }
-    const parsed = parseVideoUrl(input.external_url);
-    if (!parsed) {
-      throw new AppError(
-        400,
-        'Unsupported video link. Paste a YouTube URL or upload your video directly.'
-      );
+  } else if (input.media !== undefined) {
+    media = normalizePortfolioMedia(input.media);
+    if (media.length === 0) {
+      throw new AppError(400, 'A post needs at least one media file');
     }
-    // Reject if the client tried to forge a different provider/embed_url
-    // than what the parser would derive from the external_url.
-    if (input.provider && input.provider !== parsed.provider) {
-      throw new AppError(400, 'Provider does not match the parsed URL');
-    }
-    if (input.embed_url && input.embed_url !== parsed.embedUrl) {
-      throw new AppError(400, 'embed_url does not match the parsed URL');
-    }
-
-    // YouTube thumbnails are deterministic — parseVideoUrl already populates
-    // them. No network calls needed.
-    const thumbnailUrl: string | null = parsed.thumbnailUrl ?? null;
-
-    row = {
-      profile_id: profileId,
-      skill_name: input.skill_name,
-      category_name: input.category_name ?? null,
-      file_type: 'video',
-      file_name: input.file_name,
-      // Mirror embed_url into file_url so legacy reads keep working.
-      file_url: parsed.embedUrl,
-      source_type: 'link',
-      provider: parsed.provider satisfies VideoProvider,
-      external_url: parsed.externalUrl,
-      embed_url: parsed.embedUrl,
-      thumbnail_url: thumbnailUrl,
-      caption,
-    };
   } else {
-    // Upload path — strip any link-only fields the client may have sent.
-    if (!input.file_url) {
-      throw new AppError(400, 'file_url is required for uploaded portfolio items');
-    }
-    if (!['image', 'pdf', 'video'].includes(input.file_type)) {
-      throw new AppError(400, 'Unsupported portfolio file type');
-    }
-    row = {
-      profile_id: profileId,
-      skill_name: input.skill_name,
-      category_name: input.category_name ?? null,
-      file_url: input.file_url,
-      file_type: input.file_type,
-      file_name: input.file_name,
-      source_type: 'upload',
-      caption,
-    };
+    // Legacy single-file call shape (mobile / older web clients).
+    media = normalizePortfolioMedia([
+      {
+        url: input.file_url,
+        file_type: input.file_type,
+        file_name: input.file_name,
+        source_type: input.source_type,
+        provider: input.provider,
+        external_url: input.external_url,
+        embed_url: input.embed_url,
+        thumbnail_url: input.thumbnail_url,
+      },
+    ]);
   }
+
+  const primary = media[0];
+  const skillNames = normalizedSkillNames(input);
+  const legacySkillName = skillNames[0] ?? 'Portfolio';
+
+  const row: Record<string, unknown> = isText
+    ? {
+        profile_id: profileId,
+        skill_name: legacySkillName,
+        category_name: input.category_name ?? null,
+        file_type: 'text',
+        file_name: input.file_name || 'Text post',
+        file_url: '',
+        source_type: 'upload',
+        caption,
+        media: [],
+      }
+    : {
+        profile_id: profileId,
+        skill_name: legacySkillName,
+        category_name: input.category_name ?? null,
+        // Legacy single-file columns mirror the first media for older readers.
+        file_url: primary.url,
+        file_type: primary.file_type,
+        file_name: primary.file_name,
+        source_type: primary.source_type,
+        provider: primary.source_type === 'link' ? primary.provider : null,
+        external_url: primary.source_type === 'link' ? primary.external_url : null,
+        embed_url: primary.source_type === 'link' ? primary.embed_url : null,
+        thumbnail_url: primary.source_type === 'link' ? primary.thumbnail_url ?? null : null,
+        caption,
+        media,
+      };
 
   const { data, error } = await supabaseAdmin
     .from('portfolio_items')
@@ -1439,19 +1542,15 @@ export async function addPortfolioItem(
     console.error('[automation] syncOnboardingStage failed:', e);
   }
 
-  // Seed the skills junction. If skill_names is omitted, the legacy
-  // single skill_name is the sole tag — keeps the historical PortfolioUploader
-  // call shape working unchanged.
-  const skillNames =
-    input.skill_names && input.skill_names.length > 0
-      ? Array.from(new Set(input.skill_names))
-      : input.skill_name
-        ? [input.skill_name]
-        : [];
+  // Seed the skills junction. Explicit non-empty skill_names win; legacy
+  // callers keep the single skill_name tag.
   if (skillNames.length > 0) {
-    await supabaseAdmin
+    const { error: skillError } = await supabaseAdmin
       .from('portfolio_item_skills')
       .insert(skillNames.map((skill_name) => ({ portfolio_item_id: data.id, skill_name })));
+    if (skillError) {
+      throw new AppError(500, `Failed to write skill tags: ${skillError.message}`);
+    }
   }
 
   return { ...data, skills: skillNames };
@@ -1461,6 +1560,8 @@ interface UpdatePortfolioItemInput {
   category_name?: string | null;
   skill_names?: string[];
   caption?: string | null;
+  /** Replace the post's ordered media list. */
+  media?: PortfolioMediaInput[];
 }
 
 export async function updatePortfolioItem(
@@ -1481,6 +1582,34 @@ export async function updatePortfolioItem(
 
   const updates: Record<string, unknown> = {};
   if (input.category_name !== undefined) updates.category_name = input.category_name;
+
+  if (input.media !== undefined) {
+    const { data: existing, error: existingError } = await supabaseAdmin
+      .from('portfolio_items')
+      .select('file_type')
+      .eq('id', itemId)
+      .eq('profile_id', profileId)
+      .maybeSingle();
+    if (existingError) throw new AppError(500, 'Failed to read portfolio item');
+    if (!existing) throw new AppError(404, 'Portfolio item not found');
+    if (existing.file_type === 'text') {
+      throw new AppError(400, 'Text posts have no media');
+    }
+
+    const media = normalizePortfolioMedia(input.media);
+    if (media.length === 0) throw new AppError(400, 'A post needs at least one media file');
+    const primary = media[0];
+    updates.media = media;
+    // Keep the legacy single-file mirrors in sync with the first media.
+    updates.file_url = primary.url;
+    updates.file_type = primary.file_type;
+    updates.file_name = primary.file_name;
+    updates.source_type = primary.source_type;
+    updates.provider = primary.source_type === 'link' ? primary.provider : null;
+    updates.external_url = primary.source_type === 'link' ? primary.external_url : null;
+    updates.embed_url = primary.source_type === 'link' ? primary.embed_url : null;
+    updates.thumbnail_url = primary.source_type === 'link' ? primary.thumbnail_url ?? null : null;
+  }
   if (input.caption !== undefined) {
     const caption = normalizeCaption(input.caption);
     if (!caption) {

@@ -48,6 +48,9 @@ interface ThreadsProfileViewProps {
   onMessage?: () => void;
   messageLoading?: boolean;
   editProfileHref?: string;
+  /** Embed as the talent's own preview: drop the page chrome (top bar and
+   *  negative page margins) so it can sit inside the create wizard. */
+  preview?: boolean;
   isLoading: boolean;
   error?: string;
   onBack: () => void;
@@ -88,6 +91,7 @@ export default function ThreadsProfileView({
   onMessage,
   messageLoading,
   editProfileHref,
+  preview = false,
   isLoading,
   error,
   onBack,
@@ -138,7 +142,9 @@ export default function ThreadsProfileView({
     setInterestMessage('');
   };
 
-  const pageClass = '-m-4 sm:-m-6 lg:-m-8 min-h-full bg-white sm:bg-[#FAFAFA]';
+  const pageClass = preview
+    ? 'min-h-full bg-white'
+    : '-m-4 sm:-m-6 lg:-m-8 min-h-full bg-white sm:bg-[#FAFAFA]';
 
   if (isLoading) {
     return (
@@ -200,14 +206,16 @@ export default function ThreadsProfileView({
     <div className={pageClass}>
       <ThreadsProfileShell
         topBar={
-          <ThreadsTopBar
-            displayName={talentUser.full_name}
-            title="Profile"
-            subtitle={category?.name}
-            onBack={onBack}
-            navigation={navigation}
-            menuItems={onNotAFit ? [{ label: 'Not a fit', onClick: onNotAFit, disabled: notAFitLoading }] : undefined}
-          />
+          preview ? undefined : (
+            <ThreadsTopBar
+              displayName={talentUser.full_name}
+              title="Profile"
+              subtitle={category?.name}
+              onBack={onBack}
+              navigation={navigation}
+              menuItems={onNotAFit ? [{ label: 'Not a fit', onClick: onNotAFit, disabled: notAFitLoading }] : undefined}
+            />
+          )
         }
         rail={<ThreadsDetailSections {...detailProps} variant="rail" />}
       >

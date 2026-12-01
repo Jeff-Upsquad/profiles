@@ -492,7 +492,7 @@ export default function ProfileEdit({ profileId }: { profileId: string }) {
                 </h2>
                 <p className="mt-0.5 text-sm text-[#737373]">
                   {(values._skills ?? []).length > 0 || (values._categories ?? []).length > 0
-                    ? 'Upload samples that show your best work'
+                    ? 'Add posts that show your best work'
                     : 'Pick at least one skill or category above to enable uploads'}
                 </p>
               </div>

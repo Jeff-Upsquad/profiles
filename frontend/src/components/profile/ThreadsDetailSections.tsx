@@ -317,9 +317,11 @@ function LanguagesSection({ languages, delay }: { languages: { language: string;
 
 function FieldRow({ label, value, delay }: { label: string; value: string; delay: number }) {
   return (
-    <div className="animate-fade-up flex items-baseline justify-between" style={{ animationDelay: `${delay}s` }}>
-      <span className="text-[13px] text-zinc-500">{label}</span>
-      <span className="text-right text-[14px] font-medium text-zinc-800">{value}</span>
+    <div className="animate-fade-up flex items-baseline justify-between gap-3" style={{ animationDelay: `${delay}s` }}>
+      <span className="shrink-0 text-[13px] text-zinc-500">{label}</span>
+      <span className="min-w-0 break-words text-right text-[14px] font-medium text-zinc-800 [overflow-wrap:anywhere]">
+        {value}
+      </span>
     </div>
   );
 }

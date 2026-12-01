@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { PortfolioItem } from '@/types';
+import type { PortfolioItem, PortfolioMedia } from '@/types';
 import { legacyProviderDisplayName } from '@/lib/videoEmbed';
 import ThreadsPortfolioCard from './ThreadsPortfolioCard';
 import PdfViewer from './PdfViewer';
@@ -23,6 +23,34 @@ function providerLabel(provider: string | null | undefined): string {
   return provider ? legacyProviderDisplayName(provider) : 'source';
 }
 
+interface FeedSlide {
+  item: PortfolioItem;
+  media: PortfolioMedia;
+}
+
+/** Expand a post into its ordered media; legacy rows without `media` use the primary file. */
+function slidesForItem(item: PortfolioItem): FeedSlide[] {
+  if (item.file_type === 'text') return [];
+  if (Array.isArray(item.media) && item.media.length > 0) {
+    return item.media.map((media) => ({ item, media }));
+  }
+  return [
+    {
+      item,
+      media: {
+        url: item.file_url,
+        file_type: item.file_type === 'image' || item.file_type === 'pdf' ? item.file_type : 'video',
+        file_name: item.file_name,
+        source_type: item.source_type,
+        provider: item.provider,
+        external_url: item.external_url,
+        embed_url: item.embed_url,
+        thumbnail_url: item.thumbnail_url,
+      },
+    },
+  ];
+}
+
 export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: ThreadsPortfolioFeedProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -38,11 +66,25 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
       : activeTab === 'Other'
         ? items.filter((i) => !i.category_name)
         : items.filter((i) => i.category_name === activeTab);
-  // The lightbox steps through works only — text posts have nothing to open.
-  const mediaItems = filtered.filter((i) => i.file_type !== 'text');
-  const selectedItem = selectedIndex !== null ? mediaItems[selectedIndex] : null;
+  // The lightbox steps through every media file (a carousel post contributes
+  // several slides), so text posts have nothing to open.
+  const slides = filtered.flatMap(slidesForItem);
+  const selectedSlide = selectedIndex !== null ? slides[selectedIndex] ?? null : null;
+  const selectedItem: PortfolioItem | null = selectedSlide
+    ? {
+        ...selectedSlide.item,
+        file_url: selectedSlide.media.url,
+        file_type: selectedSlide.media.file_type,
+        file_name: selectedSlide.media.file_name,
+        source_type: selectedSlide.media.source_type ?? selectedSlide.item.source_type,
+        provider: selectedSlide.media.provider ?? selectedSlide.item.provider,
+        external_url: selectedSlide.media.external_url ?? selectedSlide.item.external_url,
+        embed_url: selectedSlide.media.embed_url ?? selectedSlide.item.embed_url,
+        thumbnail_url: selectedSlide.media.thumbnail_url ?? selectedSlide.item.thumbnail_url,
+      }
+    : null;
   const hasPrev = selectedIndex !== null && selectedIndex > 0;
-  const hasNext = selectedIndex !== null && selectedIndex < mediaItems.length - 1;
+  const hasNext = selectedIndex !== null && selectedIndex < slides.length - 1;
   const visiblePosts = showAll ? filtered : filtered.slice(0, INITIAL_POSTS);
 
   useEffect(() => {
@@ -142,7 +184,10 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
                 <div className="mt-2.5">
                   <ThreadsPortfolioCard
                     item={item}
-                    onClick={() => setSelectedIndex(mediaItems.indexOf(item))}
+                    mediaCount={item.media?.length ?? 1}
+                    onClick={() =>
+                      setSelectedIndex(slides.findIndex((slide) => slide.item.id === item.id))
+                    }
                   />
                 </div>
               )}
@@ -212,7 +257,7 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
 
           {/* Counter */}
           <div className="absolute top-4 left-4 z-10 rounded-full bg-black/50 px-3 py-1 text-xs font-medium text-white/90">
-            {selectedIndex! + 1} / {mediaItems.length}
+            {selectedIndex! + 1} / {slides.length}
           </div>
 
           {/* Content */}
@@ -229,7 +274,7 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
                     className="h-[85vh] w-[min(480px,85vw)] overflow-y-auto overscroll-contain bg-zinc-900"
                   >
                     <img
-                      key={selectedItem.id}
+                      key={`${selectedItem.id}-${selectedIndex}`}
                       src={selectedItem.file_url}
                       alt={selectedItem.file_name}
                       onLoad={handleImageLoad}
@@ -253,7 +298,7 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
                 </div>
               ) : (
                 <img
-                  key={selectedItem.id}
+                  key={`${selectedItem.id}-${selectedIndex}`}
                   src={selectedItem.file_url}
                   alt={selectedItem.file_name}
                   onLoad={handleImageLoad}
@@ -267,7 +312,7 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
               selectedItem.embed_url && (
                 <div className="flex flex-col items-center gap-2">
                   <iframe
-                    key={selectedItem.id}
+                    key={`${selectedItem.id}-${selectedIndex}`}
                     src={selectedItem.embed_url}
                     title={selectedItem.file_name}
                     // Sandbox blocks top-navigation/forms while still allowing the
@@ -313,7 +358,7 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
             {selectedItem.file_type === 'video' &&
               (selectedItem.source_type !== 'link' || selectedItem.provider === 'dropbox') && (
                 <video
-                  key={selectedItem.id}
+                  key={`${selectedItem.id}-${selectedIndex}`}
                   src={selectedItem.file_url}
                   controls
                   autoPlay
@@ -331,7 +376,7 @@ export default function ThreadsPortfolioFeed({ items, activeTab, authorName }: T
                   a fallback (download / native viewer).
                 */}
                 <PdfViewer
-                  key={selectedItem.id}
+                  key={`${selectedItem.id}-${selectedIndex}`}
                   url={selectedItem.file_url}
                   title={selectedItem.file_name}
                 />

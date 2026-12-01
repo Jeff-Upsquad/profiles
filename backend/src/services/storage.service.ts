@@ -6,7 +6,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '../config/env.js';
-import { MAX_UPLOAD_BYTES } from '../config/upload.js';
+import { formatBytes, maxUploadBytesFor } from '../config/upload.js';
 import { AppError } from '../middleware/errorHandler.middleware.js';
 
 // ---------------------------------------------------------------------------
@@ -17,10 +17,12 @@ const ALLOWED_CONTENT_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
+  'image/gif',
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'video/mp4',
   'video/quicktime',
+  'video/webm',
   // Voice notes in the business connect-brief form. MediaRecorder emits
   // webm/mp4/ogg; the OS-recorder/file-picker fallback can also yield
   // aac/m4a/3gpp/wav, so accept the common audio types.
@@ -100,10 +102,11 @@ export async function getPresignedUploadUrl(params: PresignedUploadParams) {
     );
   }
 
-  if (contentLength !== undefined && contentLength > MAX_UPLOAD_BYTES) {
+  const maxBytes = maxUploadBytesFor(contentType);
+  if (contentLength !== undefined && contentLength > maxBytes) {
     throw new AppError(
       400,
-      `File too large (${contentLength} bytes). Max upload size is ${MAX_UPLOAD_BYTES} bytes.`
+      `File too large (${contentLength} bytes). Max upload size is ${formatBytes(maxBytes)} for this file type.`
     );
   }
 

@@ -5,6 +5,8 @@ import PdfThumbnail from './PdfThumbnail';
 interface ThreadsPortfolioCardProps {
   item: PortfolioItem;
   onClick: () => void;
+  /** Files inside this post (1 hides the badge). */
+  mediaCount?: number;
 }
 
 // Link videos that aren't directly playable (everything except Dropbox direct
@@ -14,7 +16,7 @@ interface ThreadsPortfolioCardProps {
 const LINK_USES_STATIC_POSTER = (provider?: string | null) =>
   provider !== null && provider !== undefined && provider !== 'dropbox';
 
-export default function ThreadsPortfolioCard({ item, onClick }: ThreadsPortfolioCardProps) {
+export default function ThreadsPortfolioCard({ item, onClick, mediaCount = 1 }: ThreadsPortfolioCardProps) {
   const isLinkVideo = item.file_type === 'video' && item.source_type === 'link';
   const showStaticPoster = isLinkVideo && LINK_USES_STATIC_POSTER(item.provider);
   // Use legacyProviderDisplayName so historical 'gdrive' rows still get a
@@ -106,6 +108,16 @@ export default function ThreadsPortfolioCard({ item, onClick }: ThreadsPortfolio
             PDF
           </span>
         </>
+      )}
+
+      {mediaCount > 1 && (
+        <span className="pointer-events-none absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="7" width="14" height="14" rx="2" />
+            <path d="M7 3h14a2 2 0 012 2v14" />
+          </svg>
+          {mediaCount}
+        </span>
       )}
 
       {/* Inactive overlay for talent view (business never receives inactive items) */}

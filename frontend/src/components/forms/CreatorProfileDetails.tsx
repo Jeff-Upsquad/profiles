@@ -21,10 +21,15 @@ import {
   type CreatorRateEntry,
 } from '@/constants/creator-profile';
 
+type CreatorDetailsSection = 'basic' | 'platforms' | 'services' | 'all';
+
 interface CreatorProfileDetailsProps {
   values: Record<string, any>;
   onChange: (fieldKey: string, value: any) => void;
   errors?: Record<string, string>;
+  /** Which section to render. The stepped create flow renders one per step;
+   *  the single-page edit form keeps the default (`all`). */
+  section?: CreatorDetailsSection;
 }
 
 function SectionCard({
@@ -63,7 +68,8 @@ function SectionCard({
   );
 }
 
-export default function CreatorProfileDetails({ values, onChange, errors = {} }: CreatorProfileDetailsProps) {
+export default function CreatorProfileDetails({ values, onChange, errors = {}, section = 'all' }: CreatorProfileDetailsProps) {
+  const show = (id: CreatorDetailsSection) => section === 'all' || section === id;
   const platforms = coerceCreatorPlatforms(values.creator_platforms);
   const services = coerceCreatorServices(values.creator_services);
 
@@ -128,6 +134,7 @@ export default function CreatorProfileDetails({ values, onChange, errors = {} }:
   return (
     <div className="space-y-6">
       {/* ── 1. Basic Information ── */}
+      {show('basic') && (
       <SectionCard
         tint="tint-purple"
         title="Basic Information"
@@ -180,8 +187,10 @@ export default function CreatorProfileDetails({ values, onChange, errors = {} }:
           />
         </div>
       </SectionCard>
+      )}
 
       {/* ── 2. Social Media Platforms ── */}
+      {show('platforms') && (
       <SectionCard
         id="creator-platforms"
         tint="tint-blue"
@@ -392,8 +401,10 @@ export default function CreatorProfileDetails({ values, onChange, errors = {} }:
           <p className="mt-2 text-sm text-red-600">{errors.creator_platforms}</p>
         )}
       </SectionCard>
+      )}
 
       {/* ── 3. Services and Rates ── */}
+      {show('services') && (
       <SectionCard
         id="creator-services"
         tint="tint-green"
@@ -526,6 +537,7 @@ export default function CreatorProfileDetails({ values, onChange, errors = {} }:
           <p className="mt-2 text-sm text-red-600">{errors.creator_services}</p>
         )}
       </SectionCard>
+      )}
     </div>
   );
 }

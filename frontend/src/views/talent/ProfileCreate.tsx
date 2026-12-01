@@ -10,6 +10,7 @@ import { useTalentMe } from '@/hooks/useTalentMe';
 import DynamicFormRenderer from '@/components/forms/DynamicFormRenderer';
 import DesignerExtras from '@/components/forms/DesignerExtras';
 import CreatorProfileDetails from '@/components/forms/CreatorProfileDetails';
+import AvailabilityField from '@/components/forms/AvailabilityField';
 import { validateCreatorProfile } from '@/constants/creator-profile';
 import PortfolioUploader from '@/components/forms/PortfolioUploader';
 import CreatorProfileGuide from '@/components/talent/CreatorProfileGuide';
@@ -23,8 +24,16 @@ import { coerceLeveledList } from '../../../../shared/src/types/talent';
 import PendingApprovalBanner from '@/components/talent/PendingApprovalBanner';
 import SaveProgressModal from '@/components/talent/SaveProgressModal';
 import ProfileTrainingGate from '@/components/training/ProfileTrainingGate';
+import ProfilePublicPreview from '@/components/talent/ProfilePublicPreview';
+import { WizardProgress, WizardFooter } from '@/components/talent/ProfileWizard';
+import {
+  wizardStepsFor,
+  stepOwnsError,
+  firstStepWithErrors,
+  type WizardStepId,
+} from '@/lib/profileWizard';
 import { useProfileGate } from '@/hooks/useTraining';
-import type { Category, CategoryField } from '@/types';
+import type { Category, CategoryField, Profile } from '@/types';
 import { categoryHasPortfolio } from '../../../../shared/src/portfolio';
 import { needsProfileResubmission } from '@/lib/profileChanges';
 import { groupCategoriesBySquad } from '@/data/jobProfileSquads';
@@ -53,6 +62,8 @@ function tintFor(seed: string): string {
   for (let i = 0; i < seed.length; i++) hash = (hash << 5) - hash + seed.charCodeAt(i);
   return TINTS[Math.abs(hash) % TINTS.length];
 }
+
+// ── Wizard ──────────────────────────────────────────────────────────────────
 
 export default function ProfileCreate() {
   const router = useRouter();
@@ -97,6 +108,9 @@ export default function ProfileCreate() {
     creatorGatePendingSections !== null && creatorGatePendingSections.length > 0;
 
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+  const [stepId, setStepId] = useState<WizardStepId>('category');
+  // Highest step reached — earlier steps stay reachable after jumping back.
+  const [furthestStep, setFurthestStep] = useState(0);
   const [values, setValues] = useState<Record<string, any>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [draftProfileId, setDraftProfileId] = useState<string | null>(null);
@@ -106,10 +120,36 @@ export default function ProfileCreate() {
   const hasInitializedLangs = useRef(false);
   // Unsaved-changes tracking for the back/leave prompt.
   const [dirty, setDirty] = useState(false);
+  const [portfolioComposerOpen, setPortfolioComposerOpen] = useState(false);
   const [exitPromptOpen, setExitPromptOpen] = useState(false);
   const [exitViaHistory, setExitViaHistory] = useState(false);
   const [exitSaving, setExitSaving] = useState(false);
   const leavingRef = useRef(false);
+  const topRef = useRef<HTMLDivElement>(null);
+
+  const steps = useMemo(() => wizardStepsFor(selectedCategory), [selectedCategory]);
+  const stepIndex = Math.max(0, steps.findIndex((step) => step.id === stepId));
+  const currentStep = steps[stepIndex];
+  // A stale step id (e.g. after reset) falls back to the category picker.
+  const isCategoryStep = stepId === 'category' || !steps.some((step) => step.id === stepId);
+  const isReviewStep = stepId === 'review';
+
+  // Public-profile preview shown on the Review step: the live values rendered
+  // with the same components clients see.
+  const previewProfile = useMemo<Profile | null>(() => {
+    if (!selectedCategory) return null;
+    return {
+      id: draftProfileId ?? 'preview-profile',
+      user_id: user?.id ?? '',
+      category_id: selectedCategory.id,
+      category: selectedCategory,
+      status: 'draft',
+      field_data: values,
+      created_at: '',
+      updated_at: '',
+      is_ghost: false,
+    };
+  }, [draftProfileId, selectedCategory, user?.id, values]);
 
   const { data: categoryWithFields, isLoading: fieldsLoading } = useCategoryWithFields(
     selectedCategory?.slug
@@ -153,6 +193,8 @@ export default function ProfileCreate() {
       router.replace('/talent/basic-profile');
     } else {
       setSelectedCategory(category);
+      setStepId(category.slug === 'social-media-creator' ? 'creator-basics' : 'details');
+      setFurthestStep(1);
     }
   }, [categories, profiles, profilesLoaded, creatorBasicGateChecking, creatorBasicGateLocked, router]);
 
@@ -198,6 +240,7 @@ export default function ProfileCreate() {
     if (draftProfileId) return;
     if (autoSaveInFlight.current) return;
     if (!selectedCategory) return;
+    if (isCategoryStep) return;
     if (!categoryHasPortfolio(selectedCategory.slug)) return; // no portfolio — skip early draft
 
     autoSaveInFlight.current = true;
@@ -214,19 +257,20 @@ export default function ProfileCreate() {
         toast.success('Draft saved — you can now upload portfolio items', { duration: 3000 });
       })
       .catch(() => {
-        toast.error('Could not auto-save draft. Click "Save as Draft" to enable portfolio uploads.');
+        toast.error('Could not auto-save draft. Click "Save as draft" to enable portfolio uploads.');
       })
       .finally(() => {
         autoSaveInFlight.current = false;
         setAutoSaving(false);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [portfolioReady, draftProfileId, selectedCategory]);
+  }, [portfolioReady, draftProfileId, selectedCategory, isCategoryStep]);
 
   const isCreatorCategory = selectedCategory?.slug === 'social-media-creator';
 
-  const validate = (): boolean => {
+  const collectErrors = (): Record<string, string> => {
     const newErrors: Record<string, string> = {};
+    if (!selectedCategory) return newErrors;
 
     // Social Media Creator uses the structured Basic Info / Platforms /
     // Services & Rates form — no Experience, generic fields or native-language
@@ -236,6 +280,9 @@ export default function ProfileCreate() {
     } else {
       if (isExperienceEmpty(values._experience)) {
         newErrors._experience = 'Experience is required';
+      }
+      if (!values._availability) {
+        newErrors._availability = 'Select your availability';
       }
 
       for (const field of categoryWithFields?.fields ?? []) {
@@ -268,15 +315,85 @@ export default function ProfileCreate() {
       }
     }
 
-    if (categoryHasPortfolio(selectedCategory?.slug) && (!portfolioItems || portfolioItems.length === 0)) {
+    if (categoryHasPortfolio(selectedCategory.slug) && skillCount === 0 && categoryCount === 0) {
+      newErrors._skills = 'Pick at least one skill or category so you can upload portfolio items';
+    }
+    if (categoryHasPortfolio(selectedCategory.slug) && (!portfolioItems || portfolioItems.length === 0)) {
       newErrors._portfolio = 'At least one portfolio item is required';
     }
     if (belowPortfolioMin) {
       newErrors._portfolio = `Upload at least ${minItems} portfolio items to submit (${portfolioCount}/${minItems})`;
     }
 
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return newErrors;
+  };
+
+  /** Validate just the current step; clears this step's old errors first. */
+  const validateStep = (step: WizardStepId): boolean => {
+    const all = collectErrors();
+    const scoped: Record<string, string> = {};
+    for (const [key, message] of Object.entries(all)) {
+      if (stepOwnsError(key, step)) scoped[key] = message;
+    }
+    setErrors((prev) => {
+      const next: Record<string, string> = {};
+      for (const [key, message] of Object.entries(prev)) {
+        if (!stepOwnsError(key, step)) next[key] = message;
+      }
+      return { ...next, ...scoped };
+    });
+    return Object.keys(scoped).length === 0;
+  };
+
+  const scrollToTop = () => {
+    requestAnimationFrame(() => {
+      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const goToStep = (nextStep: WizardStepId) => {
+    const index = steps.findIndex((step) => step.id === nextStep);
+    if (index > furthestStep) setFurthestStep(index);
+    setStepId(nextStep);
+    scrollToTop();
+  };
+
+  /** Moving forward within the wizard — validates the step being left. */
+  const handleStepNext = () => {
+    if (!currentStep) return;
+    if (!validateStep(currentStep.id as WizardStepId)) return;
+    const next = steps[stepIndex + 1];
+    if (next) goToStep(next.id as WizardStepId);
+  };
+
+  /** Moving backward never validates; step 2's back goes to the category grid
+   *  without discarding what's already been entered. */
+  const handleStepBack = () => {
+    if (stepIndex <= 1) {
+      goToStep('category');
+      return;
+    }
+    const previous = steps[stepIndex - 1];
+    if (previous) goToStep(previous.id as WizardStepId);
+  };
+
+  const chooseCategory = (category: Category) => {
+    const switching = !!selectedCategory && selectedCategory.id !== category.id;
+    if (switching && (dirty || Object.keys(values).length > 0)) {
+      const confirmed = window.confirm(
+        `Switch to ${category.name}? The details you entered for ${selectedCategory?.name} will be cleared.`
+      );
+      if (!confirmed) return;
+      setValues({});
+      setErrors({});
+      setDraftProfileId(null);
+      setDirty(false);
+      setLanguages(talentMe?.languages_spoken ?? []);
+    }
+    setSelectedCategory(category);
+    setStepId(category.slug === 'social-media-creator' ? 'creator-basics' : 'details');
+    setFurthestStep(1);
+    scrollToTop();
   };
 
   const persistDraft = async (categoryId: string): Promise<string> => {
@@ -308,7 +425,14 @@ export default function ProfileCreate() {
   };
 
   const handleSaveAndSubmit = async () => {
-    if (!validate()) return;
+    const all = collectErrors();
+    if (Object.keys(all).length > 0) {
+      setErrors(all);
+      const firstStep = firstStepWithErrors(steps, all);
+      if (firstStep) goToStep(firstStep.id as WizardStepId);
+      toast.error('Please complete the highlighted details before submitting');
+      return;
+    }
     if (!selectedCategory) return;
     try {
       const id = await persistDraft(selectedCategory.id);
@@ -323,6 +447,8 @@ export default function ProfileCreate() {
   // ── Back / leave with unsaved changes ──
   const resetForm = () => {
     setSelectedCategory(null);
+    setStepId('category');
+    setFurthestStep(0);
     setValues({});
     setErrors({});
     setDraftProfileId(null);
@@ -330,17 +456,14 @@ export default function ProfileCreate() {
     setLanguages(talentMe?.languages_spoken ?? []);
     hasInitializedLangs.current = false;
     setDirty(false);
+    setSearchQuery('');
+    setActiveSquadTab('all');
   };
 
   const openExitPrompt = (viaHistory: boolean) => {
     leavingRef.current = false;
     setExitViaHistory(viaHistory);
     setExitPromptOpen(true);
-  };
-
-  const handleBack = () => {
-    if (dirty) openExitPrompt(false);
-    else resetForm();
   };
 
   const handleDiscardAndLeave = () => {
@@ -406,15 +529,15 @@ export default function ProfileCreate() {
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
 
-  // ── STEP 1: Category Selection ──
-  if (!selectedCategory) {
+  // ── STEP: Category Selection ──
+  if (isCategoryStep) {
     return (
-      <div className="space-y-6">
+      <div ref={topRef} className="scroll-mt-20 space-y-6">
         {/* Compact Hero */}
         <section className="hero-container hero-glow-orange relative overflow-hidden rounded-2xl border border-[#E7E7EA] bg-white px-5 py-6 sm:px-7 sm:py-7">
           <div className="hero-content">
             <div className="mb-2.5 stagger-1">
-              <span className="eyebrow-rainbow">Step 1 of 2 · Pick a category</span>
+              <span className="eyebrow-rainbow">Create a job profile</span>
             </div>
             <h1 className="font-[family-name:var(--font-jakarta)] text-[26px] sm:text-[30px] font-semibold tracking-[-0.025em] leading-[1.15] text-[#0a0a0a] stagger-2">
               What kind of work do <span className="text-rainbow">you do</span>?
@@ -424,6 +547,8 @@ export default function ProfileCreate() {
             </p>
           </div>
         </section>
+
+        <WizardProgress steps={steps} currentId="category" />
 
         <PendingApprovalBanner />
 
@@ -643,7 +768,7 @@ export default function ProfileCreate() {
                                 router.push('/talent/basic-profile');
                                 return;
                               }
-                              setSelectedCategory(cat);
+                              chooseCategory(cat);
                             }}
                             className={`group relative flex flex-col items-start overflow-hidden rounded-2xl border ${
                               hasRequestedChanges
@@ -732,41 +857,30 @@ export default function ProfileCreate() {
     );
   }
 
-  // ── STEP 2: Form ──
-  const tint = tintFor(selectedCategory.name);
+  // ── FORM STEPS ──
+  const gateChapter = profileGate?.locked && profileGate.chapter ? profileGate.chapter : null;
+  const busy = createProfile.isPending || updateProfile.isPending || submitProfile.isPending;
+
+  const footerHint = isReviewStep
+    ? isRejected
+      ? 'Submitting is locked because this account was not approved.'
+      : belowPortfolioMin
+        ? `Upload ${minItems - portfolioCount} more portfolio ${minItems - portfolioCount === 1 ? 'item' : 'items'} to submit — or save as draft for now.`
+        : 'Submitting sends this profile to our team for review.'
+    : stepId === 'portfolio' && belowPortfolioMin
+      ? `Upload ${minItems - portfolioCount} more portfolio ${minItems - portfolioCount === 1 ? 'item' : 'items'} — you can also submit later.`
+      : undefined;
+
   return (
-    <div className="space-y-6">
-      {/* Compact Hero with back button */}
-      <section className="hero-container hero-glow-purple relative overflow-hidden rounded-2xl border border-[#E7E7EA] bg-white px-5 py-5 sm:px-7 sm:py-6">
-        <div className="hero-content flex items-start gap-4">
-          <button
-            onClick={handleBack}
-            className="mt-1 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-[#f0f0f0] text-[#525252] transition-colors hover:bg-[#dedede] hover:text-[#0a0a0a]"
-          >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-          <div className="flex items-center gap-3">
-            <div
-              className={`${tint} flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl`}
-              style={{ color: 'var(--tint-icon)' }}
-            >
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-              </svg>
-            </div>
-            <div>
-              <p className="font-[family-name:var(--font-inter)] text-[11px] font-semibold uppercase tracking-wider text-[#a3a3a3]">
-                Step 2 of 2 · New Profile
-              </p>
-              <h1 className="font-[family-name:var(--font-jakarta)] text-[22px] sm:text-[26px] font-semibold tracking-[-0.025em] leading-[1.15] text-[#0a0a0a]">
-                {selectedCategory.name}
-              </h1>
-            </div>
-          </div>
-        </div>
-      </section>
+    <div ref={topRef} className="scroll-mt-20 space-y-3">
+      <WizardProgress
+        steps={steps}
+        currentId={stepId}
+        reachableThrough={furthestStep}
+        onSelect={(id) => goToStep(id as WizardStepId)}
+        categoryName={selectedCategory?.name ?? 'Job profile'}
+        onBack={handleStepBack}
+      />
 
       <PendingApprovalBanner />
 
@@ -778,46 +892,57 @@ export default function ProfileCreate() {
             ))}
           </div>
         </div>
-      ) : profileGate?.locked && profileGate.chapter ? (
+      ) : gateChapter ? (
         <ProfileTrainingGate
-          categoryName={selectedCategory.name}
-          chapter={profileGate.chapter}
+          categoryName={selectedCategory?.name ?? ''}
+          chapter={gateChapter}
         />
       ) : (
-        <div className="space-y-6">
-          {/* Social Media Creator: structured Basic Info / Platforms / Services & Rates
-              form replaces the generic sections (no Skills & Tools, no Languages). */}
-          {isCreatorCategory && (
-            <CreatorProfileDetails values={values} onChange={handleChange} errors={errors} />
+        <>
+          {/* ── Profile details (non-creator) ── */}
+          {stepId === 'details' && !isCreatorCategory && (
+            <section className="rounded-2xl border border-[#E7E7EA] bg-white p-6 sm:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+              <div className="mb-5 flex items-start gap-3">
+                <div className="tint-purple flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ color: 'var(--tint-icon)' }}>
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 className="font-[family-name:var(--font-jakarta)] text-lg font-semibold tracking-[-0.015em] text-[#0a0a0a]">
+                    Profile Details
+                  </h2>
+                  <p className="mt-0.5 text-sm text-[#737373]">Tell brands about your work and experience</p>
+                </div>
+              </div>
+              <AvailabilityField
+                value={values._availability ?? ''}
+                onChange={(next) => handleChange('_availability', next)}
+                error={errors._availability}
+              />
+              <div className="my-5 border-t border-[#F0F0F1]" />
+              <DynamicFormRenderer
+                fields={[BUILTIN_EXPERIENCE_FIELD, ...(categoryWithFields?.fields ?? [])]}
+                values={values}
+                onChange={handleChange}
+                errors={errors}
+              />
+            </section>
           )}
 
-          {/* Profile Details */}
-          {!isCreatorCategory && (
-          <section className="rounded-2xl border border-[#E7E7EA] bg-white p-6 sm:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-            <div className="mb-5 flex items-start gap-3">
-              <div className="tint-purple flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ color: 'var(--tint-icon)' }}>
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                </svg>
-              </div>
-              <div>
-                <h2 className="font-[family-name:var(--font-jakarta)] text-lg font-semibold tracking-[-0.015em] text-[#0a0a0a]">
-                  Profile Details
-                </h2>
-                <p className="mt-0.5 text-sm text-[#737373]">Tell brands about your work and experience</p>
-              </div>
-            </div>
-            <DynamicFormRenderer
-              fields={[BUILTIN_EXPERIENCE_FIELD, ...(categoryWithFields?.fields ?? [])]}
-              values={values}
-              onChange={handleChange}
-              errors={errors}
-            />
-          </section>
+          {/* ── Social Media Creator structured sections ── */}
+          {isCreatorCategory && stepId === 'creator-basics' && (
+            <CreatorProfileDetails section="basic" values={values} onChange={handleChange} errors={errors} />
+          )}
+          {isCreatorCategory && stepId === 'creator-platforms' && (
+            <CreatorProfileDetails section="platforms" values={values} onChange={handleChange} errors={errors} />
+          )}
+          {isCreatorCategory && stepId === 'creator-services' && (
+            <CreatorProfileDetails section="services" values={values} onChange={handleChange} errors={errors} />
           )}
 
-          {/* Skills & Tools */}
-          {!isCreatorCategory && selectedCategory && (
+          {/* ── Skills & Tools ── */}
+          {stepId === 'skills' && !isCreatorCategory && selectedCategory && (
             <section className="rounded-2xl border border-[#E7E7EA] bg-white p-6 sm:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
               <div className="mb-5 flex items-start gap-3">
                 <div className="tint-orange flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ color: 'var(--tint-icon)' }}>
@@ -849,136 +974,148 @@ export default function ProfileCreate() {
                 onIndustryExperienceChange={(v) => handleChange('_industry_experience', v)}
                 showAccountingSoftware={selectedCategory.slug === 'accountant'}
               />
+              {errors._skills && (
+                <p className="mt-3 text-sm text-red-600">{errors._skills}</p>
+              )}
             </section>
           )}
 
-          {/* Languages */}
-          {!isCreatorCategory && (
-          <section className="rounded-2xl border border-[#E7E7EA] bg-white p-6 sm:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-            <div className="mb-5 flex items-start gap-3">
-              <div className="tint-blue flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ color: 'var(--tint-icon)' }}>
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
-                </svg>
+          {/* ── Languages ── */}
+          {stepId === 'languages' && !isCreatorCategory && (
+            <section className="rounded-2xl border border-[#E7E7EA] bg-white p-6 sm:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+              <div className="mb-5 flex items-start gap-3">
+                <div className="tint-blue flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ color: 'var(--tint-icon)' }}>
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 className="font-[family-name:var(--font-jakarta)] text-lg font-semibold tracking-[-0.015em] text-[#0a0a0a]">
+                    Languages
+                  </h2>
+                  <p className="mt-0.5 text-sm text-[#737373]">Add languages you can work in</p>
+                </div>
               </div>
-              <div>
-                <h2 className="font-[family-name:var(--font-jakarta)] text-lg font-semibold tracking-[-0.015em] text-[#0a0a0a]">
-                  Languages
-                </h2>
-                <p className="mt-0.5 text-sm text-[#737373]">Add languages you can work in</p>
-              </div>
-            </div>
-            <LanguagePicker
-              value={languages}
-              onChange={(next) => {
-                setLanguages(next);
-                setDirty(true);
-              }}
-            />
-            {errors._languages && (
-              <p className="mt-2 text-sm text-red-600">{errors._languages}</p>
-            )}
-          </section>
+              <LanguagePicker
+                value={languages}
+                onChange={(next) => {
+                  setLanguages(next);
+                  setDirty(true);
+                }}
+              />
+              {errors._languages && (
+                <p className="mt-2 text-sm text-red-600">{errors._languages}</p>
+              )}
+            </section>
           )}
 
-          {/* Portfolio — not part of sales or accountant profiles */}
-          {categoryHasPortfolio(selectedCategory.slug) && (
-          <section className="rounded-2xl border border-[#E7E7EA] bg-white p-6 sm:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-            <div className="mb-5 flex items-start gap-3">
-              <div className="tint-pink flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ color: 'var(--tint-icon)' }}>
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
-                </svg>
+          {/* ── Portfolio — not part of sales or accountant profiles ── */}
+          {stepId === 'portfolio' && selectedCategory && categoryHasPortfolio(selectedCategory.slug) && (
+            <section className="rounded-2xl border border-[#E7E7EA] bg-white p-6 sm:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+              <div className="mb-5 flex items-start gap-3">
+                <div className="tint-pink flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl" style={{ color: 'var(--tint-icon)' }}>
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+                  </svg>
+                </div>
+                <div className="flex-1">
+                  <h2 className="font-[family-name:var(--font-jakarta)] text-lg font-semibold tracking-[-0.015em] text-[#0a0a0a]">
+                    Portfolio
+                  </h2>
+                  <p className="mt-0.5 text-sm text-[#737373]">
+                    {draftProfileId && portfolioReady
+                      ? 'Add posts that show your best work'
+                      : 'Pick at least one skill or category above to enable uploads'}
+                  </p>
+                </div>
               </div>
-              <div className="flex-1">
-                <h2 className="font-[family-name:var(--font-jakarta)] text-lg font-semibold tracking-[-0.015em] text-[#0a0a0a]">
-                  Portfolio
-                </h2>
-                <p className="mt-0.5 text-sm text-[#737373]">
-                  {draftProfileId && portfolioReady
-                    ? 'Upload samples that show your best work'
-                    : 'Pick at least one skill or category above to enable uploads'}
-                </p>
-              </div>
-            </div>
-            {minItems > 0 && (
-              <PortfolioMinimumNotice
-                categoryName={selectedCategory.name}
-                count={portfolioCount}
-                min={minItems}
-                className="mb-5"
-              />
-            )}
-            {draftProfileId && portfolioReady ? (
-              <PortfolioUploader
-                profileId={draftProfileId}
-                skills={values._skills ?? []}
-                categories={(values._categories ?? []).map((c: { category: string }) => c.category)}
-                categoryId={selectedCategory.id}
-              />
-            ) : (
-              <div className="rounded-xl border-2 border-dashed border-[#E7E7EA] bg-[#F5F5F6] p-8 text-center">
-                <p className="text-sm text-[#737373]">
-                  {autoSaving ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#0a0a0a]" />
-                      Preparing portfolio uploader…
-                    </span>
-                  ) : (
-                    'Pick at least one skill or category above to upload portfolio items.'
-                  )}
-                </p>
-              </div>
-            )}
-            {errors._portfolio && (
-              <p className="mt-3 text-sm text-red-600">{errors._portfolio}</p>
-            )}
-          </section>
+              {minItems > 0 && (
+                <PortfolioMinimumNotice
+                  categoryName={selectedCategory.name}
+                  count={portfolioCount}
+                  min={minItems}
+                  className="mb-5"
+                />
+              )}
+              {draftProfileId && portfolioReady ? (
+                <PortfolioUploader
+                  profileId={draftProfileId}
+                  skills={values._skills ?? []}
+                  categories={(values._categories ?? []).map((c: { category: string }) => c.category)}
+                  categoryId={selectedCategory.id}
+                  onComposerChange={setPortfolioComposerOpen}
+                />
+              ) : (
+                <div className="rounded-xl border-2 border-dashed border-[#E7E7EA] bg-[#F5F5F6] p-8 text-center">
+                  <p className="text-sm text-[#737373]">
+                    {autoSaving ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#0a0a0a]" />
+                        Preparing portfolio uploader…
+                      </span>
+                    ) : (
+                      'Pick at least one skill or category above to add portfolio posts.'
+                    )}
+                  </p>
+                </div>
+              )}
+              {errors._portfolio && (
+                <p className="mt-3 text-sm text-red-600">{errors._portfolio}</p>
+              )}
+            </section>
           )}
-        </div>
+
+          {/* ── Review: the actual public profile ── */}
+          {isReviewStep && selectedCategory && previewProfile && (
+            <ProfilePublicPreview
+              profile={previewProfile}
+              talentUser={{
+                full_name: talentMe?.full_name ?? user?.full_name ?? 'Your profile',
+                current_location: talentMe?.current_location,
+                profile_photo_url: talentMe?.profile_photo_url,
+                languages_spoken: languages.length > 0 ? languages : talentMe?.languages_spoken,
+                age: talentMe?.age,
+                gender: talentMe?.gender,
+              }}
+              category={categoryWithFields ?? null}
+              portfolioItems={portfolioItems ?? []}
+            />
+          )}
+        </>
       )}
 
-      {/* Action bar — sits at the bottom of the page, below every section.
-          Hidden while the category's training gate is unmet. */}
-      {!(profileGate?.locked && profileGate.chapter) && (
-      <div className="rounded-2xl border border-[#E7E7EA] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-xs text-[#737373] sm:px-2">
-            {isRejected
-              ? 'Submitting is locked because this account was not approved.'
-              : belowPortfolioMin
-                ? `Upload ${minItems - portfolioCount} more portfolio ${minItems - portfolioCount === 1 ? 'item' : 'items'} to submit — or save as draft for now.`
-                : 'Save as draft, or submit for review when ready.'}
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Button
-              variant="outline"
-              onClick={handleSaveDraft}
-              loading={createProfile.isPending || updateProfile.isPending}
-              disabled={autoSaving}
-              className="w-full sm:w-auto"
-            >
-              Save as Draft
-            </Button>
-            <button
-              type="button"
-              onClick={handleSaveAndSubmit}
-              disabled={!canSubmit || belowPortfolioMin || autoSaving || createProfile.isPending || updateProfile.isPending || submitProfile.isPending}
-              title={belowPortfolioMin ? `${selectedCategory.name} profiles need at least ${minItems} portfolio items` : undefined}
-              className="btn-iridescent w-full justify-center sm:w-auto disabled:opacity-50"
-            >
-              {(createProfile.isPending || updateProfile.isPending || submitProfile.isPending) ? 'Saving…' : 'Save & Submit'}
-            </button>
-          </div>
-        </div>
-      </div>
+      {/* Sticky wizard navigation — hidden while the category's training gate
+          is unmet (there is nowhere to go yet). */}
+      {!(gateLoading || fieldsLoading) && !gateChapter && !portfolioComposerOpen && (
+        <WizardFooter
+          stepNumber={stepIndex + 1}
+          totalSteps={steps.length}
+          stepLabel={currentStep?.label ?? ''}
+          hint={footerHint}
+          onBack={handleStepBack}
+          onSaveDraft={handleSaveDraft}
+          onPrimary={isReviewStep ? handleSaveAndSubmit : handleStepNext}
+          primaryLabel={isReviewStep ? 'Submit for review' : 'Continue'}
+          primaryLoading={isReviewStep && busy}
+          primaryDisabled={
+            isReviewStep
+              ? !canSubmit || belowPortfolioMin || autoSaving || busy
+              : false
+          }
+          primaryTitle={
+            isReviewStep && belowPortfolioMin
+              ? `${selectedCategory?.name} profiles need at least ${minItems} portfolio items`
+              : undefined
+          }
+          savingDraft={createProfile.isPending || updateProfile.isPending}
+        />
       )}
 
       {/* Back / leave with unsaved changes */}
       <SaveProgressModal
         open={exitPromptOpen}
         saving={exitSaving}
-        saveLabel="Save as Draft & leave"
+        saveLabel="Save as draft & leave"
         description="You have unsaved changes. Save them as a draft before you leave, or discard and continue without saving."
         onSave={handleSaveAndLeave}
         onDiscard={handleDiscardAndLeave}

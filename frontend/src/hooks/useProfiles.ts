@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/services/api';
-import type { Profile, PortfolioItem } from '@/types';
+import type { PortfolioItem, PortfolioMedia, Profile } from '@/types';
 import toast from 'react-hot-toast';
 
 export function useMyProfiles({ enabled = true }: { enabled?: boolean } = {}) {
@@ -141,13 +141,15 @@ export function useAddPortfolioItem() {
       file_name: string;
       // Link-source fields (required when source_type === 'link')
       source_type?: 'upload' | 'link';
-      provider?: 'youtube' | 'vimeo' | 'loom' | 'gdrive' | 'dropbox';
+      provider?: string;
       external_url?: string;
       embed_url?: string;
       // New axes
       category_name?: string | null;
       skill_names?: string[];
       caption?: string | null;
+      /** Ordered post media; when omitted the single-file fields above apply. */
+      media?: PortfolioMedia[];
     }) => {
       const { data } = await api.post(`/talent/profiles/${profileId}/portfolio`, item);
       return data;
@@ -177,6 +179,7 @@ export function useUpdatePortfolioItem() {
       category_name?: string | null;
       skill_names?: string[];
       caption?: string | null;
+      media?: PortfolioMedia[];
     }) => {
       const { data } = await api.patch(
         `/talent/profiles/${profileId}/portfolio/${itemId}`,
