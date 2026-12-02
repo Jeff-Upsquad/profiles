@@ -8,6 +8,7 @@ import 'core/deep_links.dart';
 import 'core/launchers.dart';
 import 'core/theme.dart';
 import 'features/update/update_gate.dart';
+import 'widgets/paused_profile_banner.dart';
 import 'providers/providers.dart';
 import 'providers/jobs_providers.dart';
 import 'providers/talent_providers.dart';
@@ -146,6 +147,9 @@ class _TalentAppState extends ConsumerState<TalentApp> {
     ref.invalidate(offersListProvider);
     ref.invalidate(notificationsProvider);
     ref.invalidate(unreadNotificationsProvider);
+    // Admin pause/resume arrives as a push; refresh the profiles so the
+    // app-wide paused banner flips without needing an app restart.
+    ref.invalidate(myProfilesProvider);
     ref.invalidate(conversationsListProvider);
     ref.invalidate(conversationsUnreadProvider);
     // A reschedule resets the RSVP, so always fetch the Group Meet again when
@@ -217,10 +221,12 @@ class _TalentAppState extends ConsumerState<TalentApp> {
       theme: buildAppTheme(),
       routerConfig: router,
       debugShowCheckedModeBanner: false,
-      // Overlay the forced-update gate above every route.
+      // The paused-profile strip sits above every route (the pause is otherwise
+      // only visible on the Job Profiles list), and the forced-update gate
+      // overlays both.
       builder: (context, child) => Stack(
         children: [
-          child ?? const SizedBox.shrink(),
+          PausedProfileBanner(child: child ?? const SizedBox.shrink()),
           const Positioned.fill(child: UpdateGate()),
         ],
       ),

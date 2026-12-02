@@ -20,6 +20,7 @@ import { useTalentPendingTasks } from '@/hooks/useTalentPendingTasks';
 import PendingTag from '@/components/talent/PendingTag';
 import CreatorProfileGuide from '@/components/talent/CreatorProfileGuide';
 import InactiveLockout from '@/components/talent/InactiveLockout';
+import PausedProfileBanner from '@/components/talent/PausedProfileBanner';
 
 // When every application is cancelled, only support remains accessible.
 const CANCELLED_ACCESSIBLE = '/talent/contact-support';
@@ -200,6 +201,14 @@ export default function TalentLayout({
     : undefined;
   const currentLock = currentModule ? lockedMap.get(currentModule) : undefined;
   const currentRouteLocked = !!pathname && isModuleLocked(pathname);
+
+  // Mirrors DashboardLayout's full-bleed routes: the page owns its own padding
+  // there, so the banner must supply its own gutters.
+  const isFullBleedPage = !!pathname && (
+    pathname === '/talent/messages'
+    || pathname.startsWith('/talent/messages/')
+    || /^\/talent\/training\/[^/]+/.test(pathname)
+  );
 
   // Locked route with no unlock video to show (e.g. onboarding incomplete and
   // no linked training chapter) — fall back to the dashboard as before. When
@@ -454,6 +463,11 @@ export default function TalentLayout({
       hideNavbarOnMobile
     >
       <TalentTopBar />
+      {!cancelled && !inactive && (
+        <div className={isFullBleedPage ? 'px-4 pt-3' : undefined}>
+          <PausedProfileBanner />
+        </div>
+      )}
       {!cancelled && !inactive && <div className="hidden md:block"><CreatorProfileGuide step="navigation" /></div>}
       {content}
       <TalentBottomNav />
