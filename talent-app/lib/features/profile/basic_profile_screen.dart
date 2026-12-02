@@ -267,11 +267,11 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
     _p.pinCode = _p.permanentPinCode;
   }
 
-  /// Sections in form order; the assignment tab only appears when Assignments
-  /// is selected. Completion checks
-  /// mirror the web's BasicProfileForm heuristics. ID proofs and bank account
-  /// are always optional; resume is mandatory for jobs (salary) and Partner
-  /// Program talent, optional otherwise.
+  /// Sections in form order; the assignment tab only appears for Partner
+  /// Program talent. Completion checks mirror the web's BasicProfileForm
+  /// heuristics. ID proofs and bank account are always optional; resume is
+  /// mandatory for jobs (salary) and Partner Program talent, optional
+  /// otherwise.
   List<_SectionSpec> get _sections {
     final resumeRequired = _p.employmentType.contains('salary') ||
         _p.employmentType.contains('partner_program');
@@ -319,12 +319,13 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
             build: _jobPreferenceSection,
             done: () => _p.availability.isNotEmpty && _p.jobType.isNotEmpty,
           ),
-        if (_p.employmentType.contains('freelance'))
+        if (_p.employmentType.contains('partner_program'))
           _SectionSpec(
             label: 'Assignments',
             icon: Icons.handshake_outlined,
             build: _freelanceSection,
             done: () => _p.freelanceAvailable,
+            optional: true,
           ),
         _SectionSpec(
           label: 'Profile picture',
@@ -679,61 +680,73 @@ class _BasicProfileScreenState extends ConsumerState<BasicProfileScreen> {
           ),
           const SizedBox(height: 16),
           const SectionLabel('Work preference'),
-          Text(
-            'Partner Program',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
           const SizedBox(height: 4),
           const Text(
-            'Choose Subscriptions, Assignments, or both.',
+            'This matches what you chose at sign-up. You can change it any time.',
             style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
           ),
           const SizedBox(height: 10),
-          MultiSelectChips(
-            options: const [
-              (value: 'partner_program', label: 'Subscriptions'),
-              (value: 'freelance', label: 'Assignments'),
-            ],
-            selected: _p.employmentType
-                .where((value) => value == 'partner_program' || value == 'freelance')
-                .toList(),
-            onChanged: (v) => setState(() {
-              final next = <String>{...v};
-              if (_p.employmentType.contains('salary')) next.add('salary');
-              _p.employmentType = next.toList();
-            }),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Jobs',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'You can look for a job with or without joining the Partner Program.',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-          ),
-          const SizedBox(height: 10),
-          MultiSelectChips(
-            options: const [
-              (value: 'salary', label: 'Looking for jobs'),
-            ],
-            selected: _p.employmentType
-                .where((value) => value == 'salary')
-                .toList(),
-            onChanged: (v) => setState(() {
-              final next = _p.employmentType
-                  .where((value) => value != 'salary')
-                  .toSet();
-              next.addAll(v);
-              _p.employmentType = next.toList();
-            }),
+          RadioGroup<String>(
+            groupValue: _p.workPreference,
+            onChanged: (value) => setState(() => _p.workPreference = value),
+            child: Column(
+              children: [
+                for (final option in _workPreferenceOptions)
+                  _workPreferenceTile(option),
+              ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  static const _workPreferenceOptions = [
+    (
+      value: 'partner',
+      label: 'Partner Program',
+      description: 'Work with businesses on subscriptions, assignments or both.',
+    ),
+    (
+      value: 'jobs',
+      label: 'Jobs',
+      description: 'Find a full-time or part-time role that fits your skills.',
+    ),
+    (
+      value: 'both',
+      label: 'Both',
+      description: 'Explore jobs and join the Partner Program.',
+    ),
+  ];
+
+  Widget _workPreferenceTile(
+    ({String value, String label, String description}) option,
+  ) {
+    final selected = _p.workPreference == option.value;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: selected ? AppColors.primary.withValues(alpha: 0.06) : Colors.white,
+        border: Border.all(
+          color: selected ? AppColors.primary : AppColors.border,
+        ),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: RadioListTile<String>(
+        value: option.value,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text(
+          option.label,
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+        ),
+        subtitle: Text(
+          option.description,
+          style: const TextStyle(
+            fontSize: 12.5,
+            color: AppColors.textSecondary,
+          ),
+        ),
       ),
     );
   }

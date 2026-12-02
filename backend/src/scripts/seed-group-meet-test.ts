@@ -115,7 +115,7 @@ async function ensureTalent(
     job_type: ['remote', 'hybrid'],
     expected_salary_full_time: spec.amount ?? 35_000,
     expected_salary_part_time: Math.round((spec.amount ?? 35_000) * 0.6),
-    employment_type: ['salary', 'freelance'],
+    employment_type: ['salary', 'partner_program'],
   }, { onConflict: 'talent_user_id' });
   if (basicError) fail(`upsert basic profile ${email}`, basicError);
 

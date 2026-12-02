@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isRangeReversed } from '../../../shared/src/experienceTotal.js';
+import { normalizeEmploymentTypes } from '../../../shared/src/signupCategories.js';
 
 export const createProfileSchema = z.object({
   category_id: z.string().uuid('Valid category ID is required'),
@@ -51,8 +52,24 @@ export const updateBasicProfileSchema = z.object({
   availability: z.array(z.enum(['full_time', 'part_time'])).nullable().optional(),
   job_type: z.array(z.enum(['remote', 'office', 'hybrid', 'field'])).nullable().optional(),
 
-  // Section 3b: Work Type (employment vs freelance) and freelance schedule
-  employment_type: z.array(z.enum(['salary', 'freelance', 'partner_program'])).nullable().optional(),
+  // Section 3b: Work preference. The API still accepts the retired
+  // subscription / assignment values so older clients keep working, but folds
+  // them into the single Partner Program value.
+  employment_type: z
+    .array(
+      z.enum([
+        'salary',
+        'partner_program',
+        'freelance',
+        'subscription',
+        'subscriptions',
+        'assignment',
+        'assignments',
+      ]),
+    )
+    .nullable()
+    .optional()
+    .transform((values) => (values == null ? values : normalizeEmploymentTypes(values))),
   virtual_office_hours: z
     .array(
       z.object({
@@ -142,12 +159,22 @@ const dayEnum = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
 
 /**
  * Standalone Partner Program application (the form on the locked Subscriptions /
- * Assignments preview). Mirrors the partner fields of the basic-profile wizard:
- * which tracks the talent wants, plus the hours they commit to.
+ * Assignments preview). Accepts the retired track values for older clients, but
+ * the Partner Program is one work preference now; the service folds every
+ * track into `partner_program`.
  */
 export const applyPartnerProgramSchema = z.object({
   tracks: z
-    .array(z.enum(['partner_program', 'freelance']))
+    .array(
+      z.enum([
+        'partner_program',
+        'freelance',
+        'subscription',
+        'subscriptions',
+        'assignment',
+        'assignments',
+      ]),
+    )
     .min(1, 'Choose at least one track')
     .max(2),
   virtual_office_hours: z

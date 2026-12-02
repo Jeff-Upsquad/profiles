@@ -15,6 +15,7 @@ import { finalChecksFor } from './final-checks.service.js';
 import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../middleware/errorHandler.middleware.js';
 import { isBasicProfileMandatoryComplete } from './talent.service.js';
+import { normalizeEmploymentTypes } from '../../../shared/src/signupCategories.js';
 import { getAdminSetting } from './admin.service.js';
 import {
   parseSignupCategory,
@@ -90,12 +91,13 @@ export function basicProfileChecklist(
   const experiences = Array.isArray(b.experience)
     ? (b.experience as Array<{ company_name?: string; designation?: string }>)
     : [];
-  const employment = Array.isArray(b.employment_type) ? (b.employment_type as string[]) : [];
+  const employment = normalizeEmploymentTypes(
+    Array.isArray(b.employment_type) ? (b.employment_type as string[]) : [],
+  );
   const office = Array.isArray(b.virtual_office_hours) ? b.virtual_office_hours : [];
   const daily = Array.isArray(b.daily_available_hours) ? b.daily_available_hours : [];
 
   const salary = employment.includes('salary');
-  const freelance = employment.includes('freelance');
   const partner = employment.includes('partner_program');
 
   return [
@@ -144,9 +146,11 @@ export function basicProfileChecklist(
     { key: 'resume', label: 'Resume', done: !!b.resume_url, required: salary || partner },
     {
       key: 'freelance',
-      label: 'Freelance availability',
+      label: 'Assignment availability',
       done: !!b.freelance_available,
-      required: freelance,
+      // Assignments are part of the Partner Program now; availability is
+      // useful context but no longer gates basic-profile completion.
+      required: false,
     },
     {
       key: 'partner_hours',

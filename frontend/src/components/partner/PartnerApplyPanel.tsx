@@ -4,22 +4,9 @@ import { useState } from 'react';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import PartnerProgramPreference from '@/components/forms/PartnerProgramPreference';
-import { useApplyForPartnerProgram, type PartnerTrack } from '@/hooks/usePartnerProgram';
+import { useApplyForPartnerProgram } from '@/hooks/usePartnerProgram';
 import { useAuth } from '@/context/AuthContext';
 import type { DayAvailableHours, DayHours } from '@/lib/workHours';
-
-const TRACKS: { value: PartnerTrack; label: string; description: string }[] = [
-  {
-    value: 'partner_program',
-    label: 'Subscriptions',
-    description: 'Ongoing client work with a regular monthly commitment and payment.',
-  },
-  {
-    value: 'freelance',
-    label: 'Assignments',
-    description: 'One-time or pay-per-project work with its own scope, deadline and payment.',
-  },
-];
 
 function LockIcon({ className = 'h-4 w-4' }: { className?: string }) {
   return (
@@ -46,9 +33,6 @@ export default function PartnerApplyPanel({
   const status = user?.partner_approval_status;
 
   const [open, setOpen] = useState(false);
-  const [tracks, setTracks] = useState<PartnerTrack[]>(
-    variant === 'assignment' ? ['freelance'] : ['partner_program'],
-  );
   const [officeHours, setOfficeHours] = useState<DayHours[]>([]);
   const [dailyAvailable, setDailyAvailable] = useState<DayAvailableHours[]>([]);
 
@@ -90,25 +74,15 @@ export default function PartnerApplyPanel({
     );
   }
 
-  const toggleTrack = (value: PartnerTrack) => {
-    setTracks((prev) =>
-      prev.includes(value) ? prev.filter((t) => t !== value) : [...prev, value],
-    );
-  };
-
   const handleSubmit = () => {
     if (apply.isPending) return;
-    if (tracks.length === 0) {
-      toast.error('Choose at least one kind of work');
-      return;
-    }
     const hours = officeHours.filter((h) => h.from && h.to);
     if (hours.length === 0) {
       toast.error('Set your office hours for at least one day');
       return;
     }
     apply.mutate(
-      { tracks, virtual_office_hours: hours, daily_available_hours: dailyAvailable },
+      { tracks: ['partner_program'], virtual_office_hours: hours, daily_available_hours: dailyAvailable },
       {
         onSuccess: async () => {
           toast.success('Application submitted — we will review it shortly');
@@ -162,42 +136,10 @@ export default function PartnerApplyPanel({
 
       {open && (
         <div className="space-y-8 border-t border-[#E7E7EA] px-5 py-6 sm:px-6">
-          <div>
-            <h3 className="font-[family-name:var(--font-jakarta)] text-base font-semibold text-[#0a0a0a]">
-              What kind of work do you want? <span className="text-red-500">*</span>
-            </h3>
-            <p className="mb-4 mt-1 text-sm text-[#737373]">
-              Pick one or both — you can change this later from your basic profile.
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {TRACKS.map((t) => {
-                const checked = tracks.includes(t.value);
-                return (
-                  <label
-                    key={t.value}
-                    className={`flex cursor-pointer gap-3 rounded-xl border p-4 transition-colors ${
-                      checked
-                        ? 'border-[#0a0a0a] bg-[#FFFAC2]/40'
-                        : 'border-[#E7E7EA] bg-white hover:border-[#0a0a0a]/40'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleTrack(t.value)}
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#0a0a0a]"
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-[#0a0a0a]">{t.label}</span>
-                      <span className="mt-0.5 block text-xs leading-relaxed text-[#737373]">
-                        {t.description}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
+          <p className="font-[family-name:var(--font-inter)] text-sm leading-relaxed text-[#525252]">
+            The Partner Program covers both subscriptions and assignments — you can take either kind
+            of work once you&apos;re approved. Set the hours you can commit to below.
+          </p>
 
           <PartnerProgramPreference
             officeHours={officeHours}

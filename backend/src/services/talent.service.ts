@@ -21,6 +21,7 @@ import {
   syncGhostForTalent,
 } from './ghost-profile.service.js';
 import { pushShcrmIdentityNames } from '../lib/crm-identity-names.js';
+import { normalizeEmploymentTypes } from '../../../shared/src/signupCategories.js';
 
 // ---------------------------------------------------------------------------
 // Talent User
@@ -184,14 +185,19 @@ export async function applyForPartnerProgram(
   const employmentType = new Set<string>(
     Array.isArray(existing?.employment_type) ? existing!.employment_type : [],
   );
-  for (const track of input.tracks) employmentType.add(track);
+  // The Partner Program's old Subscriptions / Assignments tracks are one
+  // choice now; store the single partner value.
+  const normalizedEmployment = normalizeEmploymentTypes([
+    ...employmentType,
+    'partner_program',
+  ]);
 
   const { error: profileError } = await supabaseAdmin
     .from('talent_profiles_basic')
     .upsert(
       {
         talent_user_id: userId,
-        employment_type: [...employmentType],
+        employment_type: normalizedEmployment,
         virtual_office_hours: input.virtual_office_hours,
         daily_available_hours: input.daily_available_hours,
       },
@@ -218,7 +224,7 @@ export async function updateBasicProfile(userId: string, input: UpdateBasicProfi
 
   // A jobs applicant can request Partner Program review from their basic
   // profile. Keep the application card and the admin queue in sync.
-  if (input.employment_type?.includes('partner_program') || input.employment_type?.includes('freelance')) {
+  if (input.employment_type?.includes('partner_program')) {
     await requestPartnerProgramReview(userId);
   }
   if (input.employment_type?.includes('salary')) {
@@ -351,9 +357,9 @@ export function isBasicProfileMandatoryComplete(
 
   // Work-preference-gated sections. ID proofs and bank account are always
   // optional; resume is mandatory for jobs (salary) and Partner Program talent.
-  const employment = Array.isArray(basic.employment_type)
-    ? (basic.employment_type as string[])
-    : [];
+  const employment = normalizeEmploymentTypes(
+    Array.isArray(basic.employment_type) ? (basic.employment_type as string[]) : [],
+  );
 
   if (employment.includes('salary')) {
     if (!Array.isArray(basic.availability) || basic.availability.length === 0) return false;
@@ -362,10 +368,6 @@ export function isBasicProfileMandatoryComplete(
 
   if (employment.includes('salary') || employment.includes('partner_program')) {
     if (!basic.resume_url) return false;
-  }
-
-  if (employment.includes('freelance')) {
-    if (!basic.freelance_available) return false;
   }
 
   if (employment.includes('partner_program')) {

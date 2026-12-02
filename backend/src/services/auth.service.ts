@@ -141,29 +141,28 @@ export async function signupTalent(input: SignupTalentInput, application?: Creat
     applicationLeadId = lead.id;
   }
 
-  // Create basic profile with location data
-  if (country || state || current_district) {
-    const { error: basicError } = await supabaseAdmin
-      .from('talent_profiles_basic')
-      .insert({
-        talent_user_id: userId,
-        country: country || 'India',
-        state: state || null,
-        current_district: current_district || null,
-        ...(application ? { employment_type: [
-          ...(intent!.jobs ? ['salary'] : []),
-          ...(intent!.partner ? ['partner_program'] : []),
-        ],
-          ...(application.form_type === 'accountant' ? {
-            education_courses: [{ course_name: application.education, institution: '' }],
-            job_type: application.work_type.map((type) =>
-              type === 'Online' ? 'remote' : type === 'At Office' ? 'office' : 'hybrid'),
-          } : {}),
-        } : {}),
-      });
-    if (basicError) {
-      console.error('Basic profile insert error (non-fatal):', basicError);
-    }
+  // Create the basic profile with location and work preference. The signup
+  // intent prefills the same Partner Program / Jobs / Both choice the talent
+  // sees in their basic profile.
+  const { error: basicError } = await supabaseAdmin
+    .from('talent_profiles_basic')
+    .insert({
+      talent_user_id: userId,
+      country: country || 'India',
+      state: state || null,
+      current_district: current_district || null,
+      employment_type: [
+        ...(intent.jobs ? ['salary'] : []),
+        ...(intent.partner ? ['partner_program'] : []),
+      ],
+      ...(application?.form_type === 'accountant' ? {
+        education_courses: [{ course_name: application.education, institution: '' }],
+        job_type: application.work_type.map((type) =>
+          type === 'Online' ? 'remote' : type === 'At Office' ? 'office' : 'hybrid'),
+      } : {}),
+    });
+  if (basicError) {
+    console.error('Basic profile insert error (non-fatal):', basicError);
   }
 
   if (invitation) {

@@ -220,7 +220,7 @@ async function createTalent(spec: TalentSpec, categoryIdBySlug: Record<string, s
     job_type: ['remote', 'office'],
     expected_salary_full_time: spec.salaryFullTime,
     expected_salary_part_time: Math.round(spec.salaryFullTime * 0.6),
-    employment_type: ['salary', 'freelance'],
+    employment_type: ['salary', 'partner_program'],
   });
 
   const fieldData = {

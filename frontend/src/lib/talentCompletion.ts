@@ -1,5 +1,6 @@
 import { MIN_PORTFOLIO_ITEMS } from '../../../shared/src/contentRoles';
 import { categoryHasPortfolio } from '../../../shared/src/portfolio';
+import { normalizeEmploymentTypes } from '../../../shared/src/signupCategories';
 import type { Profile } from '@/types';
 import { needsProfileResubmission } from '@/lib/profileChanges';
 
@@ -64,7 +65,7 @@ export function basicSectionCompletion({ fullName, languages, basic }: BasicComp
  * optional for everyone else.
  */
 export function isBasicSectionRequired(id: BasicSectionId, employmentType: string[] | null | undefined): boolean {
-  const employment = employmentType ?? [];
+  const employment = normalizeEmploymentTypes(employmentType);
   switch (id) {
     case 'id_proofs':
     case 'bank_account':
@@ -74,7 +75,9 @@ export function isBasicSectionRequired(id: BasicSectionId, employmentType: strin
     case 'resume':
       return employment.includes('salary') || employment.includes('partner_program');
     case 'freelance_preference':
-      return employment.includes('freelance');
+      // Assignments are part of the Partner Program now; availability no
+      // longer gates completion.
+      return false;
     case 'partner_program_preference':
       return employment.includes('partner_program');
     default:
@@ -84,7 +87,7 @@ export function isBasicSectionRequired(id: BasicSectionId, employmentType: strin
 
 export function pendingBasicSections(input: BasicCompletionInput): BasicSectionId[] {
   const done = basicSectionCompletion(input);
-  const employment = (input.basic?.employment_type ?? []) as string[];
+  const employment = normalizeEmploymentTypes((input.basic?.employment_type ?? []) as string[]);
   return (Object.keys(done) as BasicSectionId[]).filter(
     (id) => isBasicSectionRequired(id, employment) && !done[id],
   );

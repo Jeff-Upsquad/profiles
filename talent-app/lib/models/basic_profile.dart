@@ -80,10 +80,37 @@ class ExperienceEntry {
   bool get isValid => companyName.trim().isNotEmpty || designation.trim().isNotEmpty;
 }
 
+/// Fold the retired Partner Program subscription / assignment values into the
+/// single `partner_program` value.
+List<String> normalizeEmploymentTypes(List<String> values) {
+  const partnerValues = {
+    'partner_program',
+    'freelance',
+    'subscription',
+    'subscriptions',
+    'assignment',
+    'assignments',
+  };
+  final normalized = <String>{};
+  for (final value in values) {
+    if (value == 'salary') {
+      normalized.add('salary');
+    } else if (partnerValues.contains(value)) {
+      normalized.add('partner_program');
+    }
+  }
+  // Stable order matching the signup choice: Jobs before Partner Program.
+  return [
+    if (normalized.contains('salary')) 'salary',
+    if (normalized.contains('partner_program')) 'partner_program',
+  ];
+}
+
 class BasicProfile {
-  // Work type
-  // salary = Jobs; freelance = Partner Program Assignments;
-  // partner_program = Partner Program Subscriptions.
+  // Work preference
+  // salary = Jobs; partner_program = Partner Program (subscriptions and
+  // assignments). Legacy freelance / subscription / assignment values are
+  // folded into partner_program when a profile is read.
   List<String> employmentType;
   // Official (permanent) address
   String permanentAddress;
@@ -159,11 +186,33 @@ class BasicProfile {
     this.resumeUrl,
   });
 
+  /// Signup-style work preference: jobs | partner | both.
+  String? get workPreference {
+    final jobs = employmentType.contains('salary');
+    final partner = employmentType.contains('partner_program');
+    if (jobs && partner) return 'both';
+    if (jobs) return 'jobs';
+    if (partner) return 'partner';
+    return null;
+  }
+
+  set workPreference(String? intent) {
+    if (intent == 'jobs') {
+      employmentType = ['salary'];
+    } else if (intent == 'partner') {
+      employmentType = ['partner_program'];
+    } else if (intent == 'both') {
+      employmentType = ['salary', 'partner_program'];
+    } else {
+      employmentType = [];
+    }
+  }
+
   factory BasicProfile.fromJson(Map<String, dynamic>? json) {
     final j = json ?? const {};
     String s(String k) => asString(j[k]) ?? '';
     return BasicProfile(
-      employmentType: asStringList(j['employment_type']),
+      employmentType: normalizeEmploymentTypes(asStringList(j['employment_type'])),
       permanentAddress: s('permanent_address'),
       permanentCountry: asString(j['permanent_country']) ?? 'India',
       permanentState: s('permanent_state'),
@@ -208,7 +257,8 @@ class BasicProfile {
     }
 
     return {
-      'employment_type': employmentType.isEmpty ? null : employmentType,
+      'employment_type':
+          employmentType.isEmpty ? null : normalizeEmploymentTypes(employmentType),
       'permanent_address': nz(permanentAddress),
       'permanent_country': nz(permanentCountry),
       'permanent_state': nz(permanentState),

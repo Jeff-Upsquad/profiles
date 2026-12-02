@@ -344,17 +344,11 @@ export default function TalentProfileList({ categoryId, stateName, employmentTyp
   const decodedStateName = stateName ? decodeURIComponent(stateName) : null;
   const total = scopedProfiles.filter((p) => !isPausedProfile(p)).length;
   const hasPendingInView = pendingInView.length > 0;
-  const trackLabel = employmentTrack === 'both'
-    ? 'Both Subscriptions & Assignments'
-    : employmentTrack === 'subscriptions_only'
-      ? 'Subscriptions only'
-      : employmentTrack === 'assignments_only'
-        ? 'Assignments only'
-        : employmentType === 'partner_program'
-          ? 'Partner Program'
-          : employmentType === 'salary'
-            ? 'Jobs'
-            : null;
+  const trackLabel = employmentType === 'partner_program'
+    ? 'Partner Program'
+    : employmentType === 'salary'
+      ? 'Jobs'
+      : null;
 
   return (
     <div className="space-y-5">

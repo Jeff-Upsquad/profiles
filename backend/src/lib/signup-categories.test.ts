@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { signupTalentSchema, checkCandidateStatusSchema } from '../validators/auth.validators.js';
-import { signupFormTypes } from '../../../shared/src/signupCategories.js';
+import { updateBasicProfileSchema } from '../validators/talent.validators.js';
+import {
+  normalizeEmploymentTypes,
+  signupEmploymentTypes,
+  signupFormTypes,
+  signupIntentFromEmploymentTypes,
+} from '../../../shared/src/signupCategories.js';
 
 const account = { email: 'talent@example.com', password: 'test-password', phone: '+919876543210', otp: { challenge_id: '12345678-1234-4234-8234-123456789012', code: '123456' }, full_name: 'Test Talent' };
 test('signup keeps distinct roles while mapping creative roles to the shared pipeline', () => {
@@ -37,4 +43,37 @@ test('guided signup preserves the chosen primary category ahead of the other rol
   assert.equal(result.signup_categories?.[0], 'accountant');
   assert.equal(result.signup_intent, 'both');
   assert.equal(signupTalentSchema.safeParse({ ...account, signup_intent: 'unknown' }).success, false);
+});
+
+test('signup intent maps to the same three basic-profile work preferences', () => {
+  assert.deepEqual(signupEmploymentTypes('jobs'), ['salary']);
+  assert.deepEqual(signupEmploymentTypes('partner'), ['partner_program']);
+  assert.deepEqual(signupEmploymentTypes('both'), ['salary', 'partner_program']);
+
+  assert.equal(signupIntentFromEmploymentTypes(['salary']), 'jobs');
+  assert.equal(signupIntentFromEmploymentTypes(['partner_program']), 'partner');
+  assert.equal(signupIntentFromEmploymentTypes(['salary', 'partner_program']), 'both');
+  assert.equal(signupIntentFromEmploymentTypes([]), null);
+});
+
+test('retired subscription and assignment values fold into Partner Program', () => {
+  assert.deepEqual(
+    normalizeEmploymentTypes([
+      'freelance',
+      'subscription',
+      'subscriptions',
+      'assignment',
+      'assignments',
+      'partner_program',
+      'salary',
+    ]),
+    ['salary', 'partner_program'],
+  );
+  assert.equal(signupIntentFromEmploymentTypes(['freelance']), 'partner');
+  assert.equal(signupIntentFromEmploymentTypes(['assignment', 'salary']), 'both');
+
+  const parsed = updateBasicProfileSchema.parse({
+    employment_type: ['freelance', 'subscription', 'assignment', 'salary'],
+  });
+  assert.deepEqual(parsed.employment_type, ['salary', 'partner_program']);
 });

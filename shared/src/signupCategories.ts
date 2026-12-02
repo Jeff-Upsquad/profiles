@@ -31,3 +31,57 @@ export function signupWorkTypes(intent: SignupIntent): string[] {
     ...(intent !== 'jobs' ? ['UpSquad Partner Program'] : []),
   ];
 }
+
+/**
+ * The Basic Profile `employment_type` values for a signup intent. The Partner
+ * Program is one choice now — the old Subscriptions / Assignments split is
+ * represented by the single `partner_program` value.
+ */
+export function signupEmploymentTypes(intent: SignupIntent): string[] {
+  return [
+    ...(intent !== 'partner' ? ['salary'] : []),
+    ...(intent !== 'jobs' ? ['partner_program'] : []),
+  ];
+}
+
+/**
+ * Legacy values that used to distinguish the two Partner Program tracks.
+ * They are folded into `partner_program` wherever employment type is read.
+ */
+const PARTNER_EMPLOYMENT_VALUES = new Set([
+  'partner_program',
+  'freelance',
+  'subscription',
+  'subscriptions',
+  'assignment',
+  'assignments',
+]);
+
+/** Fold legacy subscription / assignment values into `partner_program`. */
+export function normalizeEmploymentTypes(
+  values: readonly string[] | null | undefined,
+): string[] {
+  const normalized = new Set<string>();
+  for (const value of values ?? []) {
+    if (value === 'salary') normalized.add('salary');
+    else if (PARTNER_EMPLOYMENT_VALUES.has(value)) normalized.add('partner_program');
+  }
+  // Stable order matching signupEmploymentTypes: Jobs before Partner Program.
+  return [
+    ...(normalized.has('salary') ? ['salary'] : []),
+    ...(normalized.has('partner_program') ? ['partner_program'] : []),
+  ];
+}
+
+/** Read a Basic Profile work preference as the same three signup choices. */
+export function signupIntentFromEmploymentTypes(
+  values: readonly string[] | null | undefined,
+): SignupIntent | null {
+  const normalized = normalizeEmploymentTypes(values);
+  const jobs = normalized.includes('salary');
+  const partner = normalized.includes('partner_program');
+  if (jobs && partner) return 'both';
+  if (jobs) return 'jobs';
+  if (partner) return 'partner';
+  return null;
+}

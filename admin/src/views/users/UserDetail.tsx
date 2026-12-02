@@ -15,6 +15,7 @@ import WorkPreferenceBadges from '@/components/ui/WorkPreferenceBadges';
 import { cleanPhoneForLink, formatIndianPhone } from '@/lib/phone';
 import { formatDate as formatLongDate } from '@/lib/formatDate';
 import { ALL_DAYS, monthlyOccurrences, fmt, format12 } from '@/lib/workHours';
+import { normalizeEmploymentTypes } from '../../../../shared/src/signupCategories';
 import { useUserActions } from './useUserActions';
 import EditBasicDetailsDialog from './edit-dialogs/EditBasicDetailsDialog';
 import EditLanguagesDialog from './edit-dialogs/EditLanguagesDialog';
@@ -323,18 +324,25 @@ function FileLink({ url, label = 'View file' }: { url?: string | null; label?: s
 function Tags({ items }: { items?: string[] | null }) {
   if (!items || items.length === 0) return PLACEHOLDER;
   const labels: Record<string, string> = {
-    partner_program: 'Partner Program · Subscriptions',
-    freelance: 'Partner Program · Assignments',
+    partner_program: 'Partner Program',
+    freelance: 'Partner Program',
+    subscription: 'Partner Program',
+    subscriptions: 'Partner Program',
+    assignment: 'Partner Program',
+    assignments: 'Partner Program',
     salary: 'Jobs',
   };
+  // Legacy rows can hold both partner_program and freelance; label first so
+  // they collapse into one Partner Program pill.
+  const entries = [...new Set(items.map((it) => labels[it] ?? TITLE_CASE(it)))];
   return (
     <div className="flex flex-wrap gap-1.5">
-      {items.map((it) => (
+      {entries.map((label) => (
         <span
-          key={it}
+          key={label}
           className="rounded-full border border-[#0a0a0a] bg-[#FFFAC2] px-2.5 py-0.5 text-xs font-medium text-[#0a0a0a]"
         >
-          {labels[it] ?? TITLE_CASE(it)}
+          {label}
         </span>
       ))}
     </div>
@@ -705,9 +713,10 @@ export default function UserDetail({ userId }: { userId: string }) {
   const crmHref = waPhone ? `${CRM_URL}/app/leads/lookup?phone=${waPhone}` : null;
   const photoUrl = basic?.profile_picture_url ?? user.profile_photo_url ?? null;
 
-  const wantsSalary = (basic?.employment_type ?? []).includes('salary');
-  const wantsFreelance = (basic?.employment_type ?? []).includes('freelance');
-  const wantsPartner = (basic?.employment_type ?? []).includes('partner_program');
+  const employmentTypes = normalizeEmploymentTypes(basic?.employment_type);
+  const wantsSalary = employmentTypes.includes('salary');
+  const wantsPartner = employmentTypes.includes('partner_program');
+  const wantsAssignments = wantsPartner;
   const name = splitName(user.full_name);
 
   const basicDetails: FieldRow[] = [
@@ -922,9 +931,9 @@ export default function UserDetail({ userId }: { userId: string }) {
       description: 'Availability for one-time assignments',
       tint: 'tint-pink',
       iconPath: ICON.freelance,
-      disabled: !wantsFreelance,
-      trailing: selectedBadge(wantsFreelance),
-      complete: wantsFreelance && !!basic?.freelance_available,
+      disabled: !wantsAssignments,
+      trailing: selectedBadge(wantsAssignments),
+      complete: wantsAssignments && !!basic?.freelance_available,
       onEdit: () => setEditTarget('freelance'),
       content: (
         <div
@@ -954,7 +963,7 @@ export default function UserDetail({ userId }: { userId: string }) {
     },
     {
       key: 'partner',
-      name: 'Subscription Preference',
+      name: 'Partner Program Availability',
       description: 'Virtual office hours and daily availability',
       tint: 'tint-green',
       iconPath: ICON.partner,

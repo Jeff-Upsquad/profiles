@@ -25,6 +25,12 @@ import type { RequestedChange } from '@/types';
 import PendingTag from '@/components/talent/PendingTag';
 import { basicSectionCompletion, type BasicSectionId } from '@/lib/talentCompletion';
 import { isRangeReversed } from '../../../../shared/src/experienceTotal';
+import {
+  normalizeEmploymentTypes,
+  signupEmploymentTypes,
+  signupIntentFromEmploymentTypes,
+  type SignupIntent,
+} from '../../../../shared/src/signupCategories';
 
 /** Age in completed years (years only, never months) from a YYYY-MM-DD date. */
 function ageFromDob(dob: string): number | null {
@@ -100,39 +106,28 @@ const AVAILABILITY_JOB_TYPE_LABEL: Record<string, string> = {
   part_time: 'Part-time',
 };
 
-type WorkPreferenceValue = 'salary' | 'freelance' | 'partner_program';
-
-const WORK_PREFERENCE_GROUPS: {
-  title: string;
+// Same three choices as the signup flow. Partner Program covers both
+// subscriptions and assignments; the profile stores the matching
+// employment_type values.
+const WORK_PREFERENCE_OPTIONS: {
+  value: SignupIntent;
+  label: string;
   description: string;
-  options: { value: WorkPreferenceValue; label: string; description: string }[];
 }[] = [
   {
-    title: 'Partner Program',
-    description: 'Choose how you want to work with UpSquad clients.',
-    options: [
-      {
-        value: 'partner_program',
-        label: 'Subscriptions',
-        description: 'Ongoing client work with a regular monthly commitment and payment.',
-      },
-      {
-        value: 'freelance',
-        label: 'Assignments',
-        description: 'One-time or pay-per-project work with its own scope, deadline and payment.',
-      },
-    ],
+    value: 'partner',
+    label: 'Partner Program',
+    description: 'Work with businesses on subscriptions, assignments or both.',
   },
   {
-    title: 'Jobs',
-    description: 'You can look for a job whether or not you join the Partner Program.',
-    options: [
-      {
-        value: 'salary',
-        label: "I'm looking for a job",
-        description: 'Regular employment with one company, with a monthly salary.',
-      },
-    ],
+    value: 'jobs',
+    label: 'Jobs',
+    description: 'Find a full-time or part-time role that fits your skills.',
+  },
+  {
+    value: 'both',
+    label: 'Both',
+    description: 'Explore jobs and join the Partner Program.',
   },
 ];
 
@@ -247,6 +242,7 @@ export default function BasicProfileForm() {
     if (profile) {
       setForm({
         ...profile,
+        employment_type: normalizeEmploymentTypes(profile.employment_type),
         permanent_country: profile.permanent_country || 'India',
         country: profile.country || 'India',
       });
@@ -385,7 +381,7 @@ export default function BasicProfileForm() {
   const setNumber = (key: keyof BasicProfile) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [key]: e.target.value ? Number(e.target.value) : undefined }));
 
-  const toggleMulti = (key: 'availability' | 'job_type' | 'employment_type', value: string) => {
+  const toggleMulti = (key: 'availability' | 'job_type', value: string) => {
     setForm((prev) => {
       const arr = prev[key] || [];
       return {
@@ -395,13 +391,8 @@ export default function BasicProfileForm() {
     });
   };
 
-  const toggleWorkPreference = (value: WorkPreferenceValue) => {
-    setForm((prev) => {
-      const arr = prev.employment_type || [];
-      const isOn = arr.includes(value);
-      const next = isOn ? arr.filter((v) => v !== value) : [...arr, value];
-      return { ...prev, employment_type: next };
-    });
+  const selectWorkPreference = (intent: SignupIntent) => {
+    setForm((prev) => ({ ...prev, employment_type: signupEmploymentTypes(intent) }));
   };
 
   const handleFileUpload = async (key: keyof BasicProfile, folder: string, accept: string) => {
@@ -536,9 +527,10 @@ export default function BasicProfileForm() {
     saveMutation.mutate(form);
   };
 
-  const wantsSalary = (form.employment_type || []).includes('salary');
-  const wantsFreelance = (form.employment_type || []).includes('freelance');
-  const wantsPartner = (form.employment_type || []).includes('partner_program');
+  const employment = normalizeEmploymentTypes(form.employment_type);
+  const selectedWorkPreference = signupIntentFromEmploymentTypes(employment);
+  const wantsSalary = employment.includes('salary');
+  const wantsPartner = employment.includes('partner_program');
 
   // Per-section completion — the same rule the sidebar "Pending" tag uses
   // (lib/talentCompletion.ts), evaluated against the live form state.
@@ -597,12 +589,13 @@ export default function BasicProfileForm() {
       name: 'Assignment Preference',
       description: 'Your availability for one-time assignments',
       tint: 'tint-pink',
-      disabled: !wantsFreelance,
+      disabled: !wantsPartner,
+      optional: true,
       icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>,
     },
     {
       id: 'partner_program_preference',
-      name: 'Subscription Preference',
+      name: 'Partner Program Availability',
       description: 'Virtual office hours and daily availability',
       tint: 'tint-green',
       disabled: !wantsPartner,
@@ -795,7 +788,7 @@ export default function BasicProfileForm() {
       const next = sections.findIndex((s) => !s.disabled);
       if (next !== -1) setActiveSection(next);
     }
-  }, [wantsSalary, wantsFreelance, wantsPartner, activeSection]);
+  }, [wantsSalary, wantsPartner, activeSection]);
 
   // Deep link: /talent/basic-profile?section=<id> (e.g. "Edit" on the Job
   // Openings page). Runs once the profile has loaded so the disabled flags
@@ -1134,29 +1127,22 @@ export default function BasicProfileForm() {
 
                 <div className="border-t border-[#E7E7EA] pt-6">
                   <h3 className="font-[family-name:var(--font-jakarta)] text-base font-semibold text-[#0a0a0a]">Work Preference</h3>
-                  <p className="mb-4 mt-0.5 text-sm text-[#737373]">Choose one or both Partner Program tracks. Jobs can be selected separately.</p>
-                  <div className="space-y-4">
-                    {WORK_PREFERENCE_GROUPS.map((group) => (
-                      <div key={group.title} className="rounded-xl border border-[#E7E7EA] bg-[#F5F5F6] p-4">
-                        <h4 className="font-[family-name:var(--font-jakarta)] text-[15px] font-semibold text-[#0a0a0a]">{group.title}</h4>
-                        <p className="mb-3 mt-0.5 text-[13px] leading-snug text-[#737373]">{group.description}</p>
-                        <div className="flex flex-col gap-2.5">
-                          {group.options.map((opt) => (
-                            <label key={opt.value} className="group flex cursor-pointer items-start gap-3 rounded-xl border border-[#E7E7EA] bg-white px-4 py-3 text-sm transition-all duration-200 has-[:checked]:border-[#0a0a0a] has-[:checked]:bg-[#FFFAC2] hover:border-[#a3a3a3] has-[:checked]:hover:border-[#0a0a0a]">
-                              <input
-                                type="checkbox"
-                                className="mt-0.5 h-4 w-4 rounded border-[#E7E7EA] text-[#0a0a0a] focus:ring-[#0a0a0a]/30"
-                                checked={(form.employment_type || []).includes(opt.value)}
-                                onChange={() => toggleWorkPreference(opt.value)}
-                              />
-                              <div className="flex flex-col gap-0.5">
-                                <span className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#0a0a0a]">{opt.label}</span>
-                                <span className="font-[family-name:var(--font-inter)] text-[13px] leading-snug text-[#525252]">{opt.description}</span>
-                              </div>
-                            </label>
-                          ))}
+                  <p className="mb-4 mt-0.5 text-sm text-[#737373]">What are you looking for? This matches what you chose at sign-up, and you can change it any time.</p>
+                  <div className="grid gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Work preference">
+                    {WORK_PREFERENCE_OPTIONS.map((opt) => (
+                      <label key={opt.value} className="group flex cursor-pointer items-start gap-3 rounded-xl border border-[#E7E7EA] bg-white px-4 py-3 text-sm transition-all duration-200 has-[:checked]:border-[#0a0a0a] has-[:checked]:bg-[#FFFAC2] hover:border-[#a3a3a3] has-[:checked]:hover:border-[#0a0a0a]">
+                        <input
+                          type="radio"
+                          name="employment_type"
+                          className="mt-0.5 h-4 w-4 border-[#E7E7EA] text-[#0a0a0a] focus:ring-[#0a0a0a]/30"
+                          checked={selectedWorkPreference === opt.value}
+                          onChange={() => selectWorkPreference(opt.value)}
+                        />
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#0a0a0a]">{opt.label}</span>
+                          <span className="font-[family-name:var(--font-inter)] text-[13px] leading-snug text-[#525252]">{opt.description}</span>
                         </div>
-                      </div>
+                      </label>
                     ))}
                   </div>
                 </div>

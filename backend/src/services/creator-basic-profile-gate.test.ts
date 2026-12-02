@@ -93,8 +93,8 @@ test('creator basic-profile gate', async (t) => {
       assert.equal((await gate('u1'))?.statusCode, 403);
       basic = completeBasic;
     });
-    await t.test('resume remains optional outside salary and partner work', async () => {
-      basic = { ...completeBasic, employment_type: ['freelance'], freelance_available: true, resume_url: null };
+    await t.test('resume remains optional when no work preference is selected', async () => {
+      basic = { ...completeBasic, employment_type: [], resume_url: null };
       assert.equal(await gate('u1'), null);
       basic = completeBasic;
     });

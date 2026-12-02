@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../middleware/errorHandler.middleware.js';
 import { env } from '../config/env.js';
+import { normalizeEmploymentTypes } from '../../../shared/src/signupCategories.js';
 import { getTalentTiersByUserIds } from './talent-tier.service.js';
 import { GHOST_REVIEW_LOCKED_MESSAGE, isGhostSourceCategory, syncGhostForTalent } from './ghost-profile.service.js';
 import * as talentService from './talent.service.js';
@@ -2255,22 +2256,24 @@ export async function deleteTemplateCategory(id: string) {
 type PartnerProgramTrack = 'both' | 'subscriptions_only' | 'assignments_only';
 
 function employmentTypesOf(value: unknown): Set<string> {
-  return new Set(Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+  return new Set(
+    normalizeEmploymentTypes(
+      Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [],
+    ),
+  );
 }
 
-function matchesEmploymentScope(value: unknown, employmentType?: string, track?: PartnerProgramTrack) {
+function matchesEmploymentScope(value: unknown, employmentType?: string, _track?: PartnerProgramTrack) {
   if (!employmentType) return true;
   const types = employmentTypesOf(value);
   if (employmentType === 'salary') return types.has('salary');
-  if (employmentType === 'freelance') return types.has('freelance');
-  if (employmentType !== 'partner_program') return false;
-
-  const subscription = types.has('partner_program');
-  const assignment = types.has('freelance');
-  if (track === 'both') return subscription && assignment;
-  if (track === 'subscriptions_only') return subscription && !assignment;
-  if (track === 'assignments_only') return assignment && !subscription;
-  return subscription || assignment;
+  // `freelance` is the retired Assignments scope; it now means the whole
+  // Partner Program. The old track filter is intentionally ignored because
+  // Subscriptions / Assignments is no longer a work preference.
+  if (employmentType === 'freelance' || employmentType === 'partner_program') {
+    return types.has('partner_program');
+  }
+  return false;
 }
 
 /**
@@ -2312,25 +2315,26 @@ async function moduleEmploymentRows(rows: Array<{ talent_user_id: string; employ
   for (const id of await socialMediaCreatorIds()) {
     const row = rowsByUser.get(id);
     const types = employmentTypesOf(row?.employment_type);
-    // Creator basic profiles are optional. Default their work scope to both
-    // Partner offerings when no Partner preference has been selected yet.
-    if (!types.has('partner_program') && !types.has('freelance')) {
-      rowsByUser.set(id, { talent_user_id: id, employment_type: ['partner_program', 'freelance'] });
+    // Creator basic profiles are optional. Default their work scope to the
+    // Partner Program when no Partner preference has been selected yet.
+    if (!types.has('partner_program')) {
+      rowsByUser.set(id, { talent_user_id: id, employment_type: ['partner_program'] });
     }
   }
   return [...rowsByUser.values()];
 }
 
 function partnerProgramCounts(value: unknown) {
-  const types = employmentTypesOf(value);
-  const subscription = types.has('partner_program');
-  const assignment = types.has('freelance');
+  // Subscriptions / Assignments is no longer a work preference. A Partner
+  // Program member can take both kinds of work, so old track counts collapse
+  // into the single Partner Program count.
+  const partner = employmentTypesOf(value).has('partner_program');
   return {
-    subscription: subscription ? 1 : 0,
-    assignment: assignment ? 1 : 0,
-    both: subscription && assignment ? 1 : 0,
-    subscriptions_only: subscription && !assignment ? 1 : 0,
-    assignments_only: assignment && !subscription ? 1 : 0,
+    subscription: partner ? 1 : 0,
+    assignment: partner ? 1 : 0,
+    both: partner ? 1 : 0,
+    subscriptions_only: 0,
+    assignments_only: 0,
   };
 }
 

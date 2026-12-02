@@ -19,24 +19,18 @@ export type EmploymentScope = 'partner_program' | 'freelance' | 'salary';
 const SCOPE_CONFIG: Record<EmploymentScope, { title: string; description: string }> = {
   partner_program: {
     title: 'Onboarded Partners',
-    description: 'Fully onboarded Partner Program talent, grouped by role and work preference.',
+    description: 'Fully onboarded Partner Program talent, grouped by role.',
   },
   // Kept for old links/bookmarks; the sidebar now has one Partner Program view.
   freelance: {
-    title: 'Assignments',
-    description: 'Partner Program talents available for one-time or pay-per-project assignments.',
+    title: 'Partner Program',
+    description: 'Fully onboarded Partner Program talent, grouped by role.',
   },
   salary: {
     title: 'Onboarded Job Candidates',
     description: 'Fully onboarded job candidates, grouped by role, including Partner Program members.',
   },
 };
-
-const TRACKS = [
-  { key: 'both', label: 'Both' },
-  { key: 'subscriptions_only', label: 'Subscriptions only' },
-  { key: 'assignments_only', label: 'Assignments only' },
-] as const;
 
 export default function TalentCategories({ employmentType }: { employmentType?: EmploymentScope } = {}) {
   const scope = employmentType ?? 'partner_program';
@@ -94,24 +88,6 @@ export default function TalentCategories({ employmentType }: { employmentType?: 
                   </span>
                 </div>
               </Link>
-
-              {scope === 'partner_program' && (
-                <div className="mt-4 grid grid-cols-3 gap-2 border-t border-gray-100 pt-4">
-                  {TRACKS.map((track) => {
-                    const countKey = `${track.key}_count` as 'both_count' | 'subscriptions_only_count' | 'assignments_only_count';
-                    return (
-                      <Link
-                        key={track.key}
-                        href={`/talents/${cat.id}${linkQuery}&track=${track.key}`}
-                        className="rounded-lg bg-gray-50 px-2 py-2 text-center transition hover:bg-indigo-50"
-                      >
-                        <span className="block text-lg font-semibold text-gray-900">{cat[countKey] ?? 0}</span>
-                        <span className="block text-[11px] leading-tight text-gray-500">{track.label}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           ))}
         </div>

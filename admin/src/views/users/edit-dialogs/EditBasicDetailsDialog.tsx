@@ -7,6 +7,11 @@ import {
   useAdminUpdateTalentUser,
   useAdminUpdateBasicProfile,
 } from '@/hooks/useAdminTalentEdit';
+import {
+  signupEmploymentTypes,
+  signupIntentFromEmploymentTypes,
+  type SignupIntent,
+} from '../../../../../shared/src/signupCategories';
 
 interface EditBasicDetailsDialogProps {
   open: boolean;
@@ -34,12 +39,11 @@ function joinName(first: string, middle: string, last: string) {
   return [first, middle, last].map((s) => s.trim()).filter(Boolean).join(' ');
 }
 
-const PARTNER_PROGRAM_OPTIONS = [
-  { value: 'partner_program', label: 'Subscriptions' },
-  { value: 'freelance', label: 'Assignments' },
+const WORK_PREFERENCE_OPTIONS = [
+  { value: 'partner', label: 'Partner Program' },
+  { value: 'jobs', label: 'Jobs' },
+  { value: 'both', label: 'Both' },
 ];
-
-const JOB_OPTIONS = [{ value: 'salary', label: 'Looking for jobs' }];
 
 export default function EditBasicDetailsDialog({
   open,
@@ -54,7 +58,7 @@ export default function EditBasicDetailsDialog({
   const [middle, setMiddle] = useState('');
   const [last, setLast] = useState('');
   const [phoneVal, setPhoneVal] = useState('');
-  const [employment, setEmployment] = useState<string[]>([]);
+  const [workPreference, setWorkPreference] = useState<SignupIntent | ''>('');
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +67,7 @@ export default function EditBasicDetailsDialog({
     setMiddle(split.middle);
     setLast(split.last);
     setPhoneVal(phone ?? '');
-    setEmployment(employmentType ?? []);
+    setWorkPreference(signupIntentFromEmploymentTypes(employmentType) ?? '');
   }, [open, fullName, phone, employmentType]);
 
   const updateUser = useAdminUpdateTalentUser(userId);
@@ -80,8 +84,8 @@ export default function EditBasicDetailsDialog({
         phone: phoneVal.trim() || undefined,
       });
       await updateBasic.mutateAsync({
-        employment_type: employment.length > 0
-          ? (employment as ('salary' | 'freelance' | 'partner_program')[])
+        employment_type: workPreference
+          ? (signupEmploymentTypes(workPreference) as ('salary' | 'partner_program')[])
           : null,
       });
       onClose();
@@ -125,34 +129,17 @@ export default function EditBasicDetailsDialog({
         />
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
           <ChipGroup
-            label="Partner Program"
-            options={PARTNER_PROGRAM_OPTIONS}
-            value={employment.filter((value) => value !== 'salary')}
-            onChange={(partnerOptions) =>
-              setEmployment([
-                ...partnerOptions,
-                ...(employment.includes('salary') ? ['salary'] : []),
-              ])
+            label="Work Preference"
+            options={WORK_PREFERENCE_OPTIONS}
+            value={workPreference ? [workPreference] : []}
+            onChange={(next) =>
+              setWorkPreference((next[0] as SignupIntent | undefined) ?? '')
             }
+            multi={false}
           />
           <p className="mt-2 text-xs text-gray-500">
-            A talent can choose Subscriptions, Assignments, or both.
-          </p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-          <ChipGroup
-            label="Jobs"
-            options={JOB_OPTIONS}
-            value={employment.filter((value) => value === 'salary')}
-            onChange={(jobOptions) =>
-              setEmployment([
-                ...employment.filter((value) => value !== 'salary'),
-                ...jobOptions,
-              ])
-            }
-          />
-          <p className="mt-2 text-xs text-gray-500">
-            Jobs can be selected independently or alongside the Partner Program.
+            Matches the talent&apos;s signup choice. Partner Program includes
+            subscriptions and assignments.
           </p>
         </div>
         <div className="flex justify-end gap-2 pt-2">
