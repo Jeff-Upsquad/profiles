@@ -112,8 +112,37 @@ export default function TalentSignupFlow() {
               <input type="radio" name="intent" value={item.value} checked={intent === item.value} onChange={() => { setIntent(item.value); setError(''); }} className="h-4 w-4 shrink-0 accent-black" />
             </label>)}
           </div> : <div className="mt-6">
-            <div className="mb-4 flex items-center justify-between gap-3"><span className="rounded-full bg-[#FFFAC2] px-3 py-1 text-xs font-medium">{intent && SIGNUP_INTENT_LABELS[intent]}</span><button type="button" onClick={() => changeStep(1)} className="text-xs text-gray-500 underline underline-offset-4">Change interests</button></div>
-            <Input type="search" aria-label="Search categories" placeholder="Search categories…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <div className="flex items-center justify-between gap-3"><span className="rounded-full bg-[#FFFAC2] px-3 py-1 text-xs font-medium">{intent && SIGNUP_INTENT_LABELS[intent]}</span><button type="button" onClick={() => changeStep(1)} className="text-xs text-gray-500 underline underline-offset-4">Change interests</button></div>
+
+            <section aria-labelledby="primary-category-heading" className="mt-5 overflow-hidden rounded-2xl border border-[#E7E7EA] bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E7EA] bg-[#FAFAFA] px-4 py-3 sm:px-5">
+                <div className="flex items-center gap-2.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#0a0a0a]" /><h2 id="primary-category-heading" className="text-sm font-semibold">Your primary category</h2></div>
+                {selected.length > 0 && <span className="rounded-full bg-[#FFFAC2] px-2.5 py-1 text-[11px] font-semibold" aria-live="polite">{selected.length} {selected.length === 1 ? 'category' : 'categories'} selected</span>}
+              </div>
+              <div className="p-4 sm:p-5">
+                {selected.length === 0 ? <p className="text-sm leading-6 text-gray-500"><span className="font-medium text-[#0a0a0a]">Your lead application will show up here.</span> Pick one or more squads below, then choose which category leads your application.</p> : <>
+                  <p className="text-xs leading-5 text-gray-500">{selected.length === 1 ? 'This is the application we’ll start with. Add another category below to choose a different one.' : !primaryCategory ? 'Choose the category that should lead your application. You can set up the others from Home after signing up.' : 'We’ll start your application with this category. You can set up the others from Home after signing up.'}</p>
+                  <div role="radiogroup" aria-labelledby="primary-category-heading" className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {selected.map((c) => {
+                      const active = primaryCategory?.value === c.value;
+                      return <div key={c.value} className={`flex items-center rounded-xl border transition-colors focus-within:ring-2 focus-within:ring-[#0a0a0a]/15 ${active ? 'border-[#0a0a0a] bg-[#FFFAC2]/35' : 'border-[#E7E7EA] bg-white hover:border-gray-400'}`}>
+                        <label className="flex flex-1 cursor-pointer items-center gap-3 py-3 pl-4">
+                          <input type="radio" name="primary" value={c.value} checked={active} onChange={() => { setPrimary(c.value); setError(''); }} className="sr-only" />
+                          <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${active ? 'border-[#0a0a0a]' : 'border-[#D4D4D8]'}`}>{active && <span className="h-2.5 w-2.5 rounded-full bg-[#0a0a0a]" />}</span>
+                          <span className="text-sm font-medium">{c.label}</span>
+                          {active && <span className="ml-auto rounded-full border border-[#0a0a0a]/10 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em]">Primary</span>}
+                        </label>
+                        <button type="button" onClick={() => toggle(c.value)} aria-label={`Remove ${c.label}`} className="mr-2 rounded-full p-1.5 text-gray-400 transition-colors hover:bg-white hover:text-[#0a0a0a]"><span aria-hidden="true" className="text-base leading-none">×</span></button>
+                      </div>;
+                    })}
+                  </div>
+                </>}
+              </div>
+            </section>
+
+            <div className="mt-5">
+              <Input type="search" aria-label="Search categories" placeholder="Search categories…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
             <div className="mt-4 space-y-3">
               {groups.map(({ squad, choices }) => {
                 const open = !!query || expanded.includes(squad.id);
@@ -129,15 +158,6 @@ export default function TalentSignupFlow() {
               })}
               {!groups.length && <p className="py-7 text-center text-sm text-gray-500">No categories found. Try a different search.</p>}
             </div>
-            {selected.length > 0 && <div className="mt-6 border-t border-[#E7E7EA] pt-5">
-              <p className="text-xs font-semibold text-gray-500" aria-live="polite">{selected.length} {selected.length === 1 ? 'category' : 'categories'} selected</p>
-              <div className="mt-3 flex flex-wrap gap-2">{selected.map((c) => <button type="button" key={c.value} onClick={() => toggle(c.value)} aria-label={`Remove ${c.label}`} className="rounded-full border border-[#E7E7EA] bg-gray-50 px-3 py-1.5 text-xs">{c.label}<span aria-hidden="true" className="ml-2 text-gray-400">×</span></button>)}</div>
-              {selected.length > 1 ? <fieldset className="mt-5 rounded-xl border border-[#E7E7EA] bg-[#F5F5F6] p-4">
-                <legend className="px-1 text-sm font-semibold">Choose your primary category</legend>
-                <p className="text-xs leading-5 text-gray-500">We’ll use this category to show you the right sign-up form and start your application. You can complete job profiles for your other categories from Home after signing up.</p>
-                <div className="mt-3 flex flex-wrap gap-2">{selected.map((c) => <label key={c.value} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${primary === c.value ? 'border-black bg-white' : 'border-[#E7E7EA]'}`}><input type="radio" name="primary" value={c.value} checked={primary === c.value} onChange={() => { setPrimary(c.value); setError(''); }} className="accent-black" />{c.label}</label>)}</div>
-              </fieldset> : <p className="mt-4 text-xs leading-5 text-gray-500">{selected[0].label} will be your primary category. We’ll show you its sign-up form next.</p>}
-            </div>}
           </div>}
           {error && <p role="alert" className="mt-4 text-sm text-red-600">{error}</p>}
           <div className="mt-7 flex items-center justify-between gap-4 border-t border-[#E7E7EA] pt-6">
