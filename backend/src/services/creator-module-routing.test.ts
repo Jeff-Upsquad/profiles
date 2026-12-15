@@ -8,7 +8,13 @@ const json = (value: unknown) => new Response(JSON.stringify(value), { headers: 
 const queries: URL[] = [];
 let admin: typeof import('./admin.service.js');
 let hub: typeof import('./onboarding-hub.service.js');
-const profiles = ['creator', 'legacy', 'ordinary'].map(talent_user_id => ({ id: talent_user_id, talent_user_id, category_id: 'cat', status: 'approved' }));
+const profiles = [
+  ...['creator', 'legacy', 'ordinary'].map(talent_user_id => ({ id: talent_user_id, talent_user_id, category_id: 'cat', status: 'approved', is_active: true })),
+  // Admin-paused: status stays approved, only is_active flips off.
+  { id: 'paused-admin', talent_user_id: 'ordinary', category_id: 'cat', status: 'approved', is_active: false },
+  // Talent self-paused: status inactive + is_active off.
+  { id: 'paused-self', talent_user_id: 'creator', category_id: 'cat', status: 'inactive', is_active: false },
+];
 before(async () => {
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input)); queries.push(url);
@@ -19,7 +25,7 @@ before(async () => {
     if (table === 'talent_profiles_basic') return json([{ talent_user_id: 'ordinary', employment_type: ['salary'] }]);
     if (table === 'talent_profiles') {
       if (url.searchParams.get('categories.slug')) return json([profiles[1]]);
-      if (url.searchParams.get('select') === 'category_id,status,talent_user_id') {
+      if (url.searchParams.get('select') === 'category_id,status,talent_user_id,is_active') {
         const filter = url.searchParams.get('talent_user_id') ?? '';
         return json(profiles.filter(p => filter.includes(p.talent_user_id)));
       }
@@ -27,9 +33,8 @@ before(async () => {
     }
     if (table === 'talent_users') {
       if (url.searchParams.get('or')?.includes('signup_form_type')) return json([{ id: 'creator' }]);
-      if (url.searchParams.get('select') === 'id' &&
-        (url.searchParams.get('pipeline_stage') === 'eq.live' || url.searchParams.get('jobs_pipeline_stage') === 'eq.live')) {
-        return json(['creator','legacy','ordinary'].map(id => ({ id })));
+      if (url.searchParams.get('pipeline_stage') === 'eq.live' || url.searchParams.get('jobs_pipeline_stage') === 'eq.live') {
+        return json(['creator','legacy','ordinary'].map(id => ({ id, is_active: true })));
       }
       return json([]);
     }
@@ -45,6 +50,19 @@ test('Partner category counts include creators with missing optional basic profi
   const categories = await admin.getTalentCategories('partner_program');
   assert.equal(categories[0].profile_count, 2);
   assert.equal(categories[0].both_count, 2);
+});
+test('category counts exclude paused profiles from totals and report them separately', async () => {
+  const partner = await admin.getTalentCategories('partner_program');
+  assert.equal(partner[0].profile_count, 2);
+  assert.equal(partner[0].approved_count, 2);
+  // Only the creator's self-pause is in Partner scope; the admin-paused
+  // ordinary profile belongs to the salary scope below.
+  assert.equal(partner[0].paused_count, 1);
+  assert.equal(partner[0].both_count, 2);
+  const jobs = await admin.getTalentCategories('salary');
+  assert.equal(jobs[0].profile_count, 1);
+  assert.equal(jobs[0].approved_count, 1);
+  assert.equal(jobs[0].paused_count, 1);
 });
 test('Jobs category counts exclude both current and legacy creator accounts', async () => {
   const categories = await admin.getTalentCategories('salary');

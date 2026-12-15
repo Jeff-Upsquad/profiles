@@ -2417,6 +2417,7 @@ export async function getTalentCategories(employmentType?: string, track?: Partn
         ...cat,
         profile_count: 0,
         approved_count: 0,
+        paused_count: 0,
         subscription_count: 0,
         assignment_count: 0,
         both_count: 0,
@@ -2428,7 +2429,7 @@ export async function getTalentCategories(employmentType?: string, track?: Partn
 
   let profilesQuery = supabaseAdmin
     .from('talent_profiles')
-    .select('category_id, status, talent_user_id')
+    .select('category_id, status, talent_user_id, is_active')
     .is('deleted_at', null);
   if (userIdsFilter !== null) {
     profilesQuery = profilesQuery.in('talent_user_id', userIdsFilter);
@@ -2442,6 +2443,7 @@ export async function getTalentCategories(employmentType?: string, track?: Partn
   // and a talent cancelled / rejected for a track lives in that track's
   // exception section — exclude all of them here (per track when scoped).
   const blockedUserIds = new Set<string>();
+  const inactiveUserIds = new Set<string>();
   const profileUserIds = [...new Set((profiles ?? []).map((p: any) => p.talent_user_id).filter(Boolean))];
   if (profileUserIds.length > 0) {
     const { data: blockedRows, error: blockedErr } = await supabaseAdmin
@@ -2455,12 +2457,14 @@ export async function getTalentCategories(employmentType?: string, track?: Partn
         ? isTrackException(row, employmentType === 'salary' ? 'jobs' : 'partner')
         : talentPlacement(row).is_exception;
       if (excluded) blockedUserIds.add(row.id);
+      if (row.is_active === false) inactiveUserIds.add(row.id);
     }
   }
 
   const countMap: Record<string, {
     total: number;
     approved: number;
+    paused: number;
     subscription: number;
     assignment: number;
     both: number;
@@ -2473,6 +2477,7 @@ export async function getTalentCategories(employmentType?: string, track?: Partn
       countMap[p.category_id] = {
         total: 0,
         approved: 0,
+        paused: 0,
         subscription: 0,
         assignment: 0,
         both: 0,
@@ -2481,6 +2486,18 @@ export async function getTalentCategories(employmentType?: string, track?: Partn
       };
     }
     const counts = countMap[p.category_id];
+    // Paused profiles count separately — never in total/approved or the
+    // work-preference breakdowns. Same definition as the profile list's
+    // isPausedProfile: profile switched off, self-paused (status
+    // 'inactive'), or owner marked inactive.
+    const paused =
+      !(p as any).is_active ||
+      p.status === 'inactive' ||
+      inactiveUserIds.has((p as any).talent_user_id);
+    if (paused) {
+      counts.paused++;
+      continue;
+    }
     counts.total++;
     if (p.status === 'approved') counts.approved++;
     if (employmentType === 'partner_program') {
@@ -2497,6 +2514,7 @@ export async function getTalentCategories(employmentType?: string, track?: Partn
     ...cat,
     profile_count: countMap[cat.id]?.total ?? 0,
     approved_count: countMap[cat.id]?.approved ?? 0,
+    paused_count: countMap[cat.id]?.paused ?? 0,
     subscription_count: countMap[cat.id]?.subscription ?? 0,
     assignment_count: countMap[cat.id]?.assignment ?? 0,
     both_count: countMap[cat.id]?.both ?? 0,

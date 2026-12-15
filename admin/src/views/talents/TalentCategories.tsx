@@ -9,6 +9,7 @@ interface CategoryWithCount {
   description?: string;
   profile_count: number;
   approved_count: number;
+  paused_count?: number;
   both_count?: number;
   subscriptions_only_count?: number;
   assignments_only_count?: number;
@@ -86,6 +87,11 @@ export default function TalentCategories({ employmentType }: { employmentType?: 
                   <span className="text-gray-500">
                     <span className="font-semibold text-green-600">{cat.approved_count}</span> approved
                   </span>
+                  {(cat.paused_count ?? 0) > 0 && (
+                    <span className="text-gray-500">
+                      <span className="font-semibold text-gray-700">{cat.paused_count}</span> paused
+                    </span>
+                  )}
                 </div>
               </Link>
             </div>
