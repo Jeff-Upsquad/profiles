@@ -11,6 +11,13 @@ import { notifyTalentsInApp } from './jobs.service.js';
 //     talent_application_rejected → whichever template the CRM maps it to)
 // Best-effort throughout: a failed channel is logged, never thrown, so the
 // decision itself always stands.
+//
+// A Partner Program rejection does not close a still-open Jobs application
+// (rejection is never mirrored across tracks). When the applicant also
+// selected Jobs, the notice tells them to keep completing their Jobs profile
+// to receive job-related updates, and a second WhatsApp template event
+// (JOBS_CONTINUE_EVENT) carries the same nudge — see
+// backend/templates/whatsapp-talent-application-rejected-jobs-continue.md.
 
 export type ApplicationTrack = 'partner' | 'jobs';
 export type ApplicationDecision = 'approved' | 'rejected' | 'restored';
@@ -20,7 +27,52 @@ const PROGRAM_LABEL: Record<ApplicationTrack, string> = {
   jobs: 'UpSquad Jobs',
 };
 
-function copyFor(track: ApplicationTrack, decision: ApplicationDecision, reason: string | null) {
+/** WhatsApp template event: "your other application is still open — continue your Jobs profile". */
+export const JOBS_CONTINUE_EVENT = 'talent_application_rejected_jobs_continue';
+
+export const JOBS_CONTINUE_SENTENCE =
+  'You can still continue your UpSquad Jobs profile — complete it to receive job-related updates.';
+
+export interface JobsContinuationState {
+  wants_jobs?: boolean | null;
+  jobs_pipeline_stage?: string | null;
+  application_cancellations?: Record<string, unknown> | null;
+}
+
+/**
+ * A Partner rejection leaves a still-open Jobs application untouched. Only
+ * then is the "continue your Jobs profile" nudge sent: Jobs must have been
+ * selected, not rejected or cancelled, and not already live (a live Jobs
+ * profile already receives job updates, so there is nothing to complete).
+ */
+export function shouldSendJobsContinuation(input: {
+  track: ApplicationTrack;
+  decision: ApplicationDecision;
+  talent: JobsContinuationState | null | undefined;
+}): boolean {
+  const t = input.talent;
+  return (
+    input.track === 'partner' &&
+    input.decision === 'rejected' &&
+    !!t?.wants_jobs &&
+    t.jobs_pipeline_stage !== 'rejected' &&
+    t.jobs_pipeline_stage !== 'live' &&
+    !t.application_cancellations?.jobs
+  );
+}
+
+// Same public origin as talentAccountUrl in profile-review-changes.service.ts.
+function talentDashboardUrl(): string {
+  const origin = (process.env.PUBLIC_FORMS_BASE_URL || 'https://squadhire.upsquadconnect.com').trim().replace(/\/+$/, '');
+  return `${origin}/talent/dashboard`;
+}
+
+function copyFor(
+  track: ApplicationTrack,
+  decision: ApplicationDecision,
+  reason: string | null,
+  jobsContinuation = false,
+) {
   const program = PROGRAM_LABEL[track];
   if (decision === 'approved') {
     return {
@@ -34,11 +86,12 @@ function copyFor(track: ApplicationTrack, decision: ApplicationDecision, reason:
       body: 'Your application has been restored. Continue your onboarding to get started.',
     };
   }
+  const body = reason
+    ? `We're unable to move forward with your application right now. Reason: ${reason}`
+    : "We're unable to move forward with your application right now.";
   return {
     title: `Update on your ${program} application`,
-    body: reason
-      ? `We're unable to move forward with your application right now. Reason: ${reason}`
-      : "We're unable to move forward with your application right now.",
+    body: jobsContinuation ? `${body} ${JOBS_CONTINUE_SENTENCE}` : body,
   };
 }
 
@@ -88,14 +141,23 @@ export async function notifyApplicationDecision(input: {
   reason?: string | null;
 }): Promise<void> {
   const reason = input.reason?.trim() || null;
-  const { title, body } = copyFor(input.track, input.decision, reason);
   const kind = `application_${input.decision}`;
 
   const [{ data: talent }, { data: authUser }] = await Promise.all([
-    supabaseAdmin.from('talent_users').select('full_name, phone').eq('id', input.talentUserId).maybeSingle(),
+    supabaseAdmin
+      .from('talent_users')
+      .select('full_name, phone, wants_jobs, jobs_pipeline_stage, application_cancellations')
+      .eq('id', input.talentUserId)
+      .maybeSingle(),
     supabaseAdmin.auth.admin.getUserById(input.talentUserId),
   ]);
   const email = (authUser?.user?.email ?? '').trim().toLowerCase();
+  const jobsContinuation = shouldSendJobsContinuation({
+    track: input.track,
+    decision: input.decision,
+    talent: talent as JobsContinuationState | null,
+  });
+  const { title, body } = copyFor(input.track, input.decision, reason, jobsContinuation);
 
   await Promise.allSettled([
     notifyTalentsInApp(
@@ -103,7 +165,9 @@ export async function notifyApplicationDecision(input: {
       kind,
       title,
       body,
-      input.decision === 'approved' || input.decision === 'restored' ? '/talent/dashboard' : null,
+      input.decision === 'approved' || input.decision === 'restored' || jobsContinuation
+        ? '/talent/dashboard'
+        : null,
     ),
     email
       ? notifySquadHubPartner({ email, kind, title, body }).catch((err) =>
@@ -117,6 +181,24 @@ export async function notifyApplicationDecision(input: {
           name: talent.full_name ?? null,
           phone: talent.phone,
           data: { program: PROGRAM_LABEL[input.track], reason: reason ?? '' },
+        })
+      : Promise.resolve(false),
+    // The rejection template above always goes out first; this second event
+    // is the Jobs-specific continuation nudge. Until the CRM maps it to an
+    // approved template it replies {skipped:true} and only logs a warning —
+    // the in-app notice above already carries the same sentence.
+    jobsContinuation && talent?.phone
+      ? deliverCrmSystemEvent({
+          audience: 'talent',
+          event: JOBS_CONTINUE_EVENT,
+          name: talent.full_name ?? null,
+          phone: talent.phone,
+          data: {
+            program: PROGRAM_LABEL[input.track],
+            other_program: PROGRAM_LABEL.jobs,
+            account_url: talentDashboardUrl(),
+          },
+          bodyParams: [talent.full_name ?? '', PROGRAM_LABEL[input.track], PROGRAM_LABEL.jobs],
         })
       : Promise.resolve(false),
   ]);
