@@ -309,7 +309,7 @@ export default function BlockedUsers() {
       )}
 
       <p className="text-xs text-gray-500">
-        Tip: <Link href="/users" className="text-indigo-600 hover:underline">User Management</Link> still supports per-user Suspend / Blacklist. Restored users reappear in Partner Program / Jobs automatically.
+        Tip: <Link href="/users" className="text-indigo-600 hover:underline">User Management</Link> still supports per-user Suspend / Blacklist, and its Exceptions section groups cancelled, rejected, and blocked users. Restored users reappear in Partner Program / Jobs automatically.
       </p>
     </div>
   );

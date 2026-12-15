@@ -654,9 +654,10 @@ export async function listHub(filters: HubListFilters) {
   if (view === 'active') {
     excludeIds.push(...[...finalChecks].filter(([, state]) => state === 'completed').map(([id]) => id));
   }
-  // Rejected / disqualified talents live in their own section, never the
-  // active queue. Id exclusion (not `neq`) so NULL-stage rows are kept.
-  if (view === 'active') {
+  // Rejected / disqualified talents live in their own section — never the
+  // active queue, and never Cancelled Applicants either. Id exclusion
+  // (not `neq`) so NULL-stage rows are kept.
+  if (view === 'active' || view === 'cancelled') {
     const rejectedQuery = supabaseAdmin.from('talent_users').select('id');
     const { data: rejectedRows } = filters.track === 'jobs'
       ? await rejectedQuery.eq('jobs_pipeline_stage', 'rejected')
@@ -922,9 +923,15 @@ export async function hubStats(category?: string, track?: 'partner' | 'jobs') {
   const [{ data: allRows, error }, open, timerSettings] = await Promise.all([qb, openChangeRequests(), getStageTimerSettings()]);
   const timerTrack = track === 'jobs' ? 'jobs' : 'partner';
   if (error) throw new AppError(500, error.message);
-  // Cancelled applicants are counted for their own section only.
+  // Cancelled applicants are counted for their own section only — and a
+  // rejected application belongs to Rejected, not Cancelled (matches listHub).
   const cancellationTrack = track === 'jobs' ? 'jobs' : 'partner';
-  const cancelled = ((allRows ?? []) as any[]).filter((r) => r.application_cancellations?.[cancellationTrack]?.at).length;
+  const isRejectedForTrack = (r: any) => track === 'jobs'
+    ? r.jobs_pipeline_stage === 'rejected'
+    : r.pipeline_stage === 'rejected' || r.partner_approval_status === 'rejected';
+  const cancelled = ((allRows ?? []) as any[]).filter(
+    (r) => r.application_cancellations?.[cancellationTrack]?.at && !isRejectedForTrack(r),
+  ).length;
   const data = ((allRows ?? []) as any[]).filter((r) => !r.application_cancellations?.[cancellationTrack]?.at);
 
   // Same graduation rule as listHub: hide "Onboarding completed" from the queue.

@@ -1,9 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
+import {
+  comparePlacements,
+  type TalentPlacement,
+  type TalentPlacementSummary,
+} from '../../../shared/src/talentPlacement';
 
 interface TalentResult {
   id: string;
@@ -12,6 +17,7 @@ interface TalentResult {
   current_location: string | null;
   profile_photo_url: string | null;
   is_active: boolean;
+  placement: TalentPlacementSummary | null;
 }
 
 interface BusinessResult {
@@ -61,10 +67,40 @@ export default function GlobalSearch() {
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, []);
 
+  // Talents group by the section they belong to + their status
+  // (e.g. "Blocked Users · Suspended", "Jobs Onboarding · Active");
+  // exception groups sort last. Keyboard order follows display order.
+  const talentGroups = useMemo(() => {
+    const byKey = new Map<string, { primary: TalentPlacement; talents: TalentResult[] }>();
+    for (const t of data?.talents ?? []) {
+      const primary: TalentPlacement = t.placement?.primary ?? {
+        section_key: 'users',
+        section_label: 'Users',
+        track: null,
+        status: t.is_active === false ? 'inactive' : 'active',
+        status_label: t.is_active === false ? 'Inactive' : 'Active',
+        is_exception: false,
+        group_key: `users:${t.is_active === false ? 'inactive' : 'active'}`,
+        group_label: t.is_active === false ? 'Users · Inactive' : 'Users · Active',
+      };
+      const group = byKey.get(primary.group_key) ?? { primary, talents: [] };
+      group.talents.push(t);
+      byKey.set(primary.group_key, group);
+    }
+    const sorted = [...byKey.values()].sort((a, b) => comparePlacements(a.primary, b.primary));
+    let start = 0;
+    return sorted.map((g) => {
+      const withStart = { ...g, startIndex: start };
+      start += g.talents.length;
+      return withStart;
+    });
+  }, [data]);
+
   const flat: Array<{ kind: 'talent' | 'business'; id: string; formType?: string }> = [
-    ...(data?.talents ?? []).map((t) => ({ kind: 'talent' as const, id: t.id })),
+    ...talentGroups.flatMap((g) => g.talents.map((t) => ({ kind: 'talent' as const, id: t.id }))),
     ...(data?.businesses ?? []).map((b) => ({ kind: 'business' as const, id: b.id })),
   ];
+  const talentCount = flat.filter((f) => f.kind === 'talent').length;
 
   useEffect(() => {
     setActiveIndex(0);
@@ -146,14 +182,22 @@ export default function GlobalSearch() {
             <div className="px-4 py-6 text-center text-sm text-gray-500">No results</div>
           ) : (
             <>
-              {(data?.talents ?? []).length > 0 && (
-                <div>
+              {talentGroups.map((group) => (
+                <div key={group.primary.group_key}>
                   <div className="bg-gray-50 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
-                    Talents
+                    {group.primary.group_label} ({group.talents.length})
                   </div>
-                  {(data?.talents ?? []).map((t, i) => {
-                    const idx = i;
+                  {group.talents.map((t, i) => {
+                    const idx = group.startIndex + i;
                     const isActive = idx === activeIndex;
+                    const primary = t.placement?.primary;
+                    const others = (t.placement?.placements ?? []).filter(
+                      (p) => p.group_key !== primary?.group_key,
+                    );
+                    const badgeClass =
+                      primary && (primary.status === 'disqualified' || primary.status === 'blocked' || primary.status === 'suspended')
+                        ? 'bg-red-100 text-red-800'
+                        : 'bg-gray-100 text-gray-500';
                     return (
                       <button
                         key={t.id}
@@ -179,15 +223,26 @@ export default function GlobalSearch() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 text-sm font-medium text-gray-900">
                             <span className="truncate">{t.full_name}</span>
-                            {!t.is_active && (
+                            {primary && primary.status !== 'active' && (
+                              <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${badgeClass}`}>
+                                {primary.status_label}
+                              </span>
+                            )}
+                            {!primary && !t.is_active && (
                               <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-gray-500">
                                 Inactive
                               </span>
                             )}
                           </div>
-                          {(t.phone || t.current_location) && (
+                          {(t.phone || t.current_location || others.length > 0) && (
                             <div className="truncate text-xs text-gray-500">
-                              {[t.phone, t.current_location].filter(Boolean).join(' · ')}
+                              {[
+                                t.phone,
+                                t.current_location,
+                                ...others.map((p) => `${p.section_label} · ${p.status_label}`),
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
                             </div>
                           )}
                         </div>
@@ -195,7 +250,7 @@ export default function GlobalSearch() {
                     );
                   })}
                 </div>
-              )}
+              ))}
 
               {(data?.businesses ?? []).length > 0 && (
                 <div>
@@ -203,7 +258,7 @@ export default function GlobalSearch() {
                     Businesses
                   </div>
                   {(data?.businesses ?? []).map((b, i) => {
-                    const idx = (data?.talents.length ?? 0) + i;
+                    const idx = talentCount + i;
                     const isActive = idx === activeIndex;
                     return (
                       <button

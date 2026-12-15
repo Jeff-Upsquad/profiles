@@ -14,6 +14,7 @@ import { formatDate } from '@/lib/formatDate';
 import { cleanPhoneForLink } from '@/lib/phone';
 import TalentActiveToggle from '@/components/TalentActiveToggle';
 import CrmChatDrawer from '@/views/onboarding/CrmChatDrawer';
+import { isTrackException } from '../../../../shared/src/talentPlacement';
 
 interface TalentProfile {
   id: string;
@@ -30,6 +31,12 @@ interface TalentProfile {
     inactive_reason?: string | null;
     suspended?: boolean;
     blacklisted?: boolean;
+    wants_jobs?: boolean;
+    partner_approval_status?: string | null;
+    pipeline_stage?: string | null;
+    jobs_pipeline_stage?: string | null;
+    application_cancellations?: Record<string, { at?: string | null } | null> | null;
+    application_cancelled_at?: string | null;
   };
   categories?: { name: string };
   tier: 'junior' | 'pro' | 'Top Talents' | 'custom' | null;
@@ -91,9 +98,17 @@ function tierKeyOf(profile: TalentProfile): TierKey {
 }
 
 // Partner Program / Jobs show only active + inactive. Suspended / blacklisted
-// talents are managed in the dedicated Blocked Users module.
+// talents are managed in the dedicated Blocked Users module, and a talent
+// cancelled / rejected for this track belongs to that exception section —
+// never here. (The API already enforces this; the check is defensive.)
 function isBlockedProfile(p: TalentProfile): boolean {
   return p.talent_users?.suspended === true || p.talent_users?.blacklisted === true;
+}
+
+function isExceptionForScope(p: TalentProfile, employmentType?: EmploymentScope): boolean {
+  const owner = p.talent_users;
+  if (!owner) return false;
+  return isTrackException(owner, employmentType === 'salary' ? 'jobs' : 'partner');
 }
 
 function isPausedProfile(p: TalentProfile): boolean {
@@ -154,7 +169,7 @@ export default function TalentProfileList({ categoryId, stateName, employmentTyp
   const { scopedProfiles, profileLocations } = useMemo(() => {
     const pairs = (profiles ?? [])
       .map((p, i) => [p, allProfileLocations[i]] as const)
-      .filter(([p]) => !isBlockedProfile(p));
+      .filter(([p]) => !isBlockedProfile(p) && !isExceptionForScope(p, employmentType));
     if (!stateName) {
       return {
         scopedProfiles: pairs.map(([p]) => p),
@@ -166,7 +181,7 @@ export default function TalentProfileList({ categoryId, stateName, employmentTyp
       scopedProfiles: scoped.map(([p]) => p),
       profileLocations: scoped.map(([, l]) => l),
     };
-  }, [profiles, allProfileLocations, stateName]);
+  }, [profiles, allProfileLocations, stateName, employmentType]);
 
   const { tierCounts, statusCounts, matrix, countryCounts, stateCounts } = useMemo(() => {
     const tc: Record<TierKey, number> = { 'Top Talents': 0, pro: 0, junior: 0, custom: 0, none: 0 };

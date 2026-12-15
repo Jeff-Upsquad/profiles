@@ -6,6 +6,12 @@ import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../middleware/errorHandler.middleware.js';
 import { env } from '../config/env.js';
 import { normalizeEmploymentTypes } from '../../../shared/src/signupCategories.js';
+import {
+  isBlockedTalent,
+  isTrackException,
+  talentPlacement,
+  type TalentPlacementRow,
+} from '../../../shared/src/talentPlacement.js';
 import { getTalentTiersByUserIds } from './talent-tier.service.js';
 import { GHOST_REVIEW_LOCKED_MESSAGE, isGhostSourceCategory, syncGhostForTalent } from './ghost-profile.service.js';
 import * as talentService from './talent.service.js';
@@ -345,7 +351,9 @@ export async function getReviewQueue(categoryId?: string, status: ReviewQueueSta
     : '';
   let qb = supabaseAdmin
     .from('talent_profiles')
-    .select('*, talent_users!inner(full_name, phone), categories!inner(name, slug)')
+    .select(
+      '*, talent_users!inner(full_name, phone, is_active, suspended, blacklisted, wants_jobs, partner_approval_status, pipeline_stage, jobs_pipeline_stage, crm_talent_stage_name, crm_jobs_stage_name, application_cancellations, application_cancelled_at), categories!inner(name, slug)',
+    )
     .or(`status.eq.${status},and(status.eq.approved,changes_requested_at.not.is.null,reviewed_at.is.null,${liveCondition})${liveEditCondition}`)
     .is('deleted_at', null)
     // Waiting-on-talent sorts by when we asked, so the oldest ask surfaces first.
@@ -358,7 +366,12 @@ export async function getReviewQueue(categoryId?: string, status: ReviewQueueSta
   const { data, error } = await qb;
   if (error) throw new AppError(500, `Failed to fetch reviews: ${error.message}`);
 
-  const rows = (data ?? []) as any[];
+  // Blocked / fully cancelled-or-rejected talents belong to their exception
+  // section, not Reviews — even when a profile is still pending.
+  const rows = ((data ?? []) as any[]).filter((r) => {
+    const owner = r.talent_users as TalentPlacementRow | undefined;
+    return !owner || (!isBlockedTalent(owner) && !talentPlacement(owner).is_exception);
+  });
   const tiers = await getTalentTiersByUserIds(
     rows.map((r) => r.talent_user_id).filter(Boolean),
   );
@@ -1340,7 +1353,12 @@ export async function getTalentUsers() {
     .order('created_at', { ascending: false });
 
   if (error) throw new AppError(500, error.message);
-  return data;
+  // `placement` says which section each account belongs in and its status
+  // (Blocked Users / Rejected / Cancelled / onboarding / module, and
+  // suspended / blocked / disqualified / cancelled / inactive), so the
+  // Users page can keep exception accounts out of the main section and
+  // group search results by section + status.
+  return (data ?? []).map((u: any) => ({ ...u, placement: talentPlacement(u as TalentPlacementRow) }));
 }
 
 export async function searchUsers(query: string) {
@@ -1372,7 +1390,7 @@ export async function searchUsers(query: string) {
       .select('id, full_name, phone, current_location, profile_photo_url, is_active')
       .or(talentFilters.join(','))
       .order('created_at', { ascending: false })
-      .limit(5),
+      .limit(10),
     supabaseAdmin
       .from('admin_business_search')
       .select('id, company_name, contact_person_name, contact_email')
@@ -1391,8 +1409,26 @@ export async function searchUsers(query: string) {
   if (businessRes.error) throw new AppError(500, businessRes.error.message);
   if (leadRes.error) throw new AppError(500, leadRes.error.message);
 
+  // The search view carries no placement fields, so fetch them for the hits:
+  // each talent is annotated with its section + status (Blocked Users /
+  // Rejected / Cancelled / onboarding / Partner Program / Jobs …) so search
+  // results can group by section and status instead of mixing everyone.
+  const talentHits = talentRes.data ?? [];
+  const placementById = new Map<string, ReturnType<typeof talentPlacement>>();
+  if (talentHits.length > 0) {
+    const { data: placementRows } = await supabaseAdmin
+      .from('talent_users')
+      .select(
+        'id, is_active, suspended, blacklisted, wants_jobs, partner_approval_status, pipeline_stage, jobs_pipeline_stage, crm_talent_stage_name, crm_jobs_stage_name, application_cancellations, application_cancelled_at',
+      )
+      .in('id', talentHits.map((t: any) => t.id));
+    for (const row of placementRows ?? []) {
+      placementById.set((row as any).id, talentPlacement(row as TalentPlacementRow));
+    }
+  }
+
   return {
-    talents: talentRes.data ?? [],
+    talents: talentHits.map((t: any) => ({ ...t, placement: placementById.get(t.id) ?? null })),
     businesses: businessRes.data ?? [],
     leads: leadRes.data ?? [],
   };
@@ -2281,6 +2317,9 @@ function matchesEmploymentScope(value: unknown, employmentType?: string, _track?
  * onboarding pipeline, or already graduated on its CRM talent board
  * ("Onboarding completed"). Everyone else stays in the onboarding hub only.
  */
+const PLACEMENT_COLUMNS =
+  'id, is_active, suspended, blacklisted, wants_jobs, partner_approval_status, pipeline_stage, jobs_pipeline_stage, crm_talent_stage_name, crm_jobs_stage_name, application_cancellations, application_cancelled_at';
+
 async function moduleEligibleIds(employmentType: string): Promise<Set<string>> {
   const jobs = employmentType === 'salary';
   const stageColumn = jobs ? 'jobs_pipeline_stage' : 'pipeline_stage';
@@ -2291,20 +2330,29 @@ async function moduleEligibleIds(employmentType: string): Promise<Set<string>> {
   // Keep Live: talents who went Live before the talent boards existed never
   // reach "Onboarding completed" and would otherwise vanish from the module.
   const [live, graduated] = await Promise.all([
-    scoped(supabaseAdmin.from('talent_users').select('id').eq(stageColumn, 'live')),
-    scoped(supabaseAdmin.from('talent_users').select('id').ilike(talentStageColumn, 'onboarding completed')),
+    scoped(supabaseAdmin.from('talent_users').select(PLACEMENT_COLUMNS).eq(stageColumn, 'live')),
+    scoped(supabaseAdmin.from('talent_users').select(PLACEMENT_COLUMNS).ilike(talentStageColumn, 'onboarding completed')),
   ]);
   if (live.error) throw new AppError(500, live.error.message);
   if (graduated.error) throw new AppError(500, graduated.error.message);
   const creators = await socialMediaCreatorIds();
+  // A talent cancelled / rejected / blocked for this track belongs to that
+  // exception section only — never back in this module. (The other track's
+  // module is unaffected.)
+  const track = jobs ? 'jobs' : 'partner';
   const eligible = new Set([...(live.data ?? []), ...(graduated.data ?? [])]
-    .map((r: any) => r.id as string).filter((id) => !jobs || !creators.has(id)));
+    .filter((r: any) => !isTrackException(r as TalentPlacementRow, track))
+    .map((r: any) => r.id as string).filter((id: string) => !jobs || !creators.has(id)));
   if (!jobs && creators.size) {
-    const { data, error } = await supabaseAdmin.from('talent_users').select('id')
+    const { data, error } = await supabaseAdmin.from('talent_users').select(PLACEMENT_COLUMNS)
       .eq('pipeline_stage', 'live')
       .or('partner_approval_status.is.null,partner_approval_status.neq.rejected');
     if (error) throw new AppError(500, error.message);
-    for (const row of data ?? []) if (creators.has(row.id)) eligible.add(row.id);
+    for (const row of data ?? []) {
+      if (creators.has((row as any).id) && !isTrackException(row as TalentPlacementRow, 'partner')) {
+        eligible.add((row as any).id);
+      }
+    }
   }
   return eligible;
 }
@@ -2391,19 +2439,22 @@ export async function getTalentCategories(employmentType?: string, track?: Partn
 
   // Partner Program / Jobs category counts show only active + inactive users.
   // Suspended / blacklisted talents live in the dedicated Blocked Users module,
-  // so exclude them here.
+  // and a talent cancelled / rejected for a track lives in that track's
+  // exception section — exclude all of them here (per track when scoped).
   const blockedUserIds = new Set<string>();
   const profileUserIds = [...new Set((profiles ?? []).map((p: any) => p.talent_user_id).filter(Boolean))];
   if (profileUserIds.length > 0) {
     const { data: blockedRows, error: blockedErr } = await supabaseAdmin
       .from('talent_users')
-      .select('id, suspended, blacklisted')
+      .select(PLACEMENT_COLUMNS)
       .in('id', profileUserIds);
     if (blockedErr) throw new AppError(500, blockedErr.message);
     for (const u of blockedRows ?? []) {
-      if ((u as any).suspended === true || (u as any).blacklisted === true) {
-        blockedUserIds.add((u as any).id);
-      }
+      const row = u as TalentPlacementRow & { id: string };
+      const excluded = employmentType
+        ? isTrackException(row, employmentType === 'salary' ? 'jobs' : 'partner')
+        : talentPlacement(row).is_exception;
+      if (excluded) blockedUserIds.add(row.id);
     }
   }
 
@@ -2472,11 +2523,15 @@ export async function getTalentProfilesByCategory(categoryId: string, search?: s
 
   let qb = supabaseAdmin
     .from('talent_profiles')
-    .select('*, talent_users!inner(full_name, phone, profile_photo_url, current_location, is_active, inactive_reason, suspended, blacklisted), categories!inner(name, slug)')
+    .select(
+      '*, talent_users!inner(full_name, phone, profile_photo_url, current_location, is_active, inactive_reason, suspended, blacklisted, wants_jobs, partner_approval_status, pipeline_stage, jobs_pipeline_stage, crm_talent_stage_name, crm_jobs_stage_name, application_cancellations, application_cancelled_at), categories!inner(name, slug)',
+    )
     .eq('category_id', categoryId)
     .is('deleted_at', null)
     // Partner Program / Jobs lists show only active + inactive.
-    // Suspended / blacklisted live in the Blocked Users module.
+    // Suspended / blacklisted live in the Blocked Users module; cancelled /
+    // rejected for this track live in that exception section (enforced by
+    // the eligible-id filter above, and again below when unscoped).
     .eq('talent_users.suspended', false)
     .eq('talent_users.blacklisted', false)
     .order('created_at', { ascending: false });
@@ -2492,7 +2547,14 @@ export async function getTalentProfilesByCategory(categoryId: string, search?: s
   const { data, error } = await qb;
   if (error) throw new AppError(500, error.message);
 
-  const rows = (data ?? []) as any[];
+  // Scoped lists are already restricted to module-eligible talents; the
+  // unscoped list still drops accounts with no active placement.
+  const scopedTrack = employmentType ? (employmentType === 'salary' ? 'jobs' : 'partner') : null;
+  const rows = ((data ?? []) as any[]).filter((r) => {
+    const owner = r.talent_users as TalentPlacementRow | undefined;
+    if (!owner) return true;
+    return scopedTrack ? !isTrackException(owner, scopedTrack) : !talentPlacement(owner).is_exception;
+  });
   const userIds = rows.map((r) => r.talent_user_id).filter(Boolean);
   const tiers = await getTalentTiersByUserIds(userIds);
 
