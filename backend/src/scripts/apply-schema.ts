@@ -29,6 +29,15 @@ const candidates = [
 ];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Supabase signs its Postgres certs with its own root CA (not in Node's default
+// trust store), so verify against it explicitly instead of disabling checks.
+// Source: Dashboard → Database → SSL Configuration → Download certificate.
+// SHA-256 80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA
+const supabaseCa = readFileSync(
+  path.join(__dirname, '../../certs/supabase-root-2021.crt'),
+  'utf8',
+);
+
 async function connectWithRetry() {
   for (let attempt = 1; attempt <= 15; attempt++) {
     for (const c of candidates) {
@@ -38,7 +47,7 @@ async function connectWithRetry() {
         user: c.user,
         password: pw,
         database: 'postgres',
-        ssl: { rejectUnauthorized: false },
+        ssl: { rejectUnauthorized: true, ca: supabaseCa },
         connectionTimeoutMillis: 8000,
       });
       try {
